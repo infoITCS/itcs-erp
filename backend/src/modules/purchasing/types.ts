@@ -8,6 +8,7 @@ export const PURCHASE_ORDER_STATUSES = [
   "SENT",
   "PARTIALLY_RECEIVED",
   "RECEIVED",
+  "PARTIALLY_BILLED",
   "BILLED",
   "CLOSED",
   "CANCELLED",
@@ -30,8 +31,9 @@ export const PURCHASE_ORDER_STATUS_TRANSITIONS: Record<PurchaseOrderStatusValue,
   DRAFT: ["APPROVED", "CANCELLED"],
   APPROVED: ["SENT", "CANCELLED"],
   SENT: ["PARTIALLY_RECEIVED", "CANCELLED"],
-  PARTIALLY_RECEIVED: ["RECEIVED"],
-  RECEIVED: ["BILLED"],
+  PARTIALLY_RECEIVED: ["RECEIVED", "CANCELLED"],
+  RECEIVED: ["PARTIALLY_BILLED", "BILLED", "CLOSED"],
+  PARTIALLY_BILLED: ["BILLED", "CLOSED"],
   BILLED: ["CLOSED"],
   CLOSED: [],
   CANCELLED: [],
@@ -65,6 +67,7 @@ export const PURCHASE_ORDER_STATUS_LABELS: Record<PurchaseOrderStatusValue, stri
   SENT: "Sent",
   PARTIALLY_RECEIVED: "Partially received",
   RECEIVED: "Received",
+  PARTIALLY_BILLED: "Partially billed",
   BILLED: "Billed",
   CLOSED: "Closed",
   CANCELLED: "Cancelled",
@@ -102,6 +105,8 @@ export const VENDOR_PAYMENT_METHOD_LABELS: Record<VendorPaymentMethodValue, stri
 
 export const DEFAULT_EXPENSE_ACCOUNT = "Inventory - Products (50100)";
 export const DEFAULT_LIABILITY_ACCOUNT = "Accounts Payable (20100)";
+export const DEFAULT_PURCHASE_QUANTITY_TOLERANCE_PERCENT = 2;
+export const DEFAULT_PURCHASE_PRICE_TOLERANCE_PERCENT = 5;
 
 function assertTransition<TStatus extends string>(
   transitions: Record<TStatus, readonly TStatus[]>,

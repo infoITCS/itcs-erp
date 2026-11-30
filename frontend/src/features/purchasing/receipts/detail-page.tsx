@@ -35,6 +35,7 @@ export default function GoodsReceiptDetailPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const canPost = useHasPermission(["purchasing:approve", "inventory:manage"]);
+  const canCreateBill = useHasPermission(PURCHASING_PERMISSIONS.create);
   const canDelete = useHasPermission(PURCHASING_PERMISSIONS.delete);
   const canRestore = useHasPermission(PURCHASING_PERMISSIONS.restore);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -150,6 +151,11 @@ export default function GoodsReceiptDetailPage() {
                   <Button className="bg-brand-800 hover:bg-brand-900" disabled={post.isPending} onClick={() => post.mutate()}>
                     {post.isPending ? "Posting…" : "Post receipt"}
                   </Button>
+                ) : null}
+                {canCreateBill && row.status === "POSTED" && row.purchaseOrderId ? (
+                  <Link to={`/purchasing/bills/new?receiptId=${row.id}&orderId=${row.purchaseOrderId}`}>
+                    <Button className="bg-brand-800 hover:bg-brand-900">Create bill</Button>
+                  </Link>
                 ) : null}
                 <Button variant="secondary" onClick={() => setPrintOpen(true)}>Print preview</Button>
                 {canDelete && row.status === "DRAFT" ? (

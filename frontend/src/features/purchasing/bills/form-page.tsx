@@ -11,13 +11,17 @@ import {
   PURCHASING_PERMISSIONS,
   createVendorBill,
   getBillFormOptions,
+  getGoodsReceipt,
   getPurchaseOrder,
   getVendorBill,
   updateVendorBill,
+  type PurchaseOrderStatus,
   type VendorBillCreate,
   type VendorBillWrite,
 } from "../api.ts";
-import { LinesEditor, PageHeader, computeDocumentTotals, emptyLine, formatMoney, type DocumentLineInput } from "../shared.tsx";
+import { LinesEditor, PageHeader, computeDocumentTotals, emptyLine, formatMoney, statusLabel, type DocumentLineInput } from "../shared.tsx";
+
+const BILLABLE_PO_STATUSES: PurchaseOrderStatus[] = ["RECEIVED", "PARTIALLY_BILLED", "BILLED"];
 
 export default function VendorBillFormPage() {
   const { id } = useParams();
@@ -28,18 +32,12 @@ export default function VendorBillFormPage() {
   const canUpdate = useHasPermission(PURCHASING_PERMISSIONS.update);
   const isEdit = Boolean(id);
   const allowed = isEdit ? canUpdate : canCreate;
-  const requestedOrderId = searchParams.get("purchaseOrderId") ?? "";
+  const requestedOrderId = searchParams.get("purchaseOrderId") ?? searchParams.get("orderId") ?? "";
+  const requestedReceiptId = searchParams.get("receiptId") ?? "";
   const requestedVendorId = searchParams.get("vendorId") ?? "";
 
-  const existing = useQuery({ queryKey: purchasingKeys.bills.detail(id as string), queryFn: () => getVendorBill(id as string), enabled: isEdit });
-  const formOptions = useQuery({ queryKey: purchasingKeys.bills.formOptions(), queryFn: getBillFormOptions });
-  const selectedOrder = useQuery({
-    queryKey: purchasingKeys.orders.detail(requestedOrderId),
-    queryFn: () => getPurchaseOrder(requestedOrderId),
-    enabled: !isEdit && Boolean(requestedOrderId),
-  });
-
   const [purchaseOrderId, setPurchaseOrderId] = useState(requestedOrderId);
+  const [goodsReceiptId, setGoodsReceiptId] = useState(requestedReceiptId);
   const [vendorId, setVendorId] = useState(requestedVendorId);
   const [billDate, setBillDate] = useState(today());
   const [dueDate, setDueDate] = useState("");
@@ -51,8 +49,21 @@ export default function VendorBillFormPage() {
   const [notes, setNotes] = useState("");
   const [lines, setLines] = useState<DocumentLineInput[]>([emptyLine()]);
   const [error, setError] = useState<string | null>(null);
-  const [fieldErrors, setFieldErrors] = useState<{ vendorId?: string; lines?: string }>({});
+  const [fieldErrors, setFieldErrors] = useState<{ vendorId?: string; goodsReceiptId?: string; lines?: string }>({});
   const [busy, setBusy] = useState(false);
+
+  const existing = useQuery({ queryKey: purchasingKeys.bills.detail(id as string), queryFn: () => getVendorBill(id as string), enabled: isEdit });
+  const formOptions = useQuery({ queryKey: purchasingKeys.bills.formOptions(), queryFn: getBillFormOptions });
+  const selectedOrder = useQuery({
+    queryKey: purchasingKeys.orders.detail(purchaseOrderId),
+    queryFn: () => getPurchaseOrder(purchaseOrderId),
+    enabled: !isEdit && Boolean(purchaseOrderId),
+  });
+  const selectedReceipt = useQuery({
+    queryKey: purchasingKeys.receipts.detail(goodsReceiptId),
+    queryFn: () => getGoodsReceipt(goodsReceiptId),
+    enabled: !isEdit && Boolean(goodsReceiptId),
+  });
 
   useEffect(() => {
     if (!isEdit || !existing.data) {
@@ -60,6 +71,7 @@ export default function VendorBillFormPage() {
     }
     const bill = existing.data;
     setPurchaseOrderId(bill.purchaseOrderId ?? "");
+    setGoodsReceiptId(bill.goodsReceiptId ?? "");
     setVendorId(bill.vendorId);
     setBillDate(bill.billDate.slice(0, 10));
     setDueDate(bill.dueDate ? bill.dueDate.slice(0, 10) : "");
@@ -86,28 +98,77 @@ export default function VendorBillFormPage() {
   }, [existing.data, isEdit]);
 
   useEffect(() => {
+    if (isEdit || !selectedReceipt.data || purchaseOrderId) {
+      return;
+    }
+    setPurchaseOrderId(selectedReceipt.data.purchaseOrderId);
+  }, [isEdit, purchaseOrderId, selectedReceipt.data]);
+
+  useEffect(() => {
     if (isEdit || !selectedOrder.data) {
       return;
     }
     const order = selectedOrder.data;
     setVendorId(order.vendorId);
     setCurrencyCode(order.currencyCode || "PKR");
-    setPurchaseOrderId(order.id);
-    setLines(
-      (order.lines ?? []).map((line) => ({
-        productId: line.productId ?? undefined,
-        productCode: line.productCode ?? undefined,
-        productName: line.productName,
-        description: line.description ?? undefined,
-        unitOfMeasure: line.unitOfMeasure ?? undefined,
-        quantity: Number(line.quantity).toFixed(4),
-        unitPrice: Number(line.unitPrice).toFixed(4),
-        discountPercent: Number(line.discountPercent ?? 0).toFixed(4),
-        taxCodeId: line.taxCodeId ?? undefined,
-        taxRate: Number(line.taxRate ?? 0).toFixed(4),
-      })),
+    setPaymentTermId(order.paymentTermId ?? "");
+    setGoodsReceiptId((current) =>
+      order.receipts?.some((receipt) => receipt.id === current && receipt.status === "POSTED") ? current : "",
     );
   }, [isEdit, selectedOrder.data]);
+
+  useEffect(() => {
+    if (isEdit || !selectedOrder.data || goodsReceiptId) {
+      return;
+    }
+    setLines(
+      (selectedOrder.data.lines ?? []).map((line) => {
+        const received = Number(line.receivedQuantity ?? 0) || 0;
+        const billed = Number(line.billedQuantity ?? 0) || 0;
+        const available = line.billableQuantity != null ? Number(line.billableQuantity) || 0 : Math.max(received - billed, 0);
+        return {
+          productId: line.productId ?? undefined,
+          productCode: line.productCode ?? undefined,
+          productName: line.productName,
+          description: line.description ?? undefined,
+          unitOfMeasure: line.unitOfMeasure ?? undefined,
+          quantity: (available > 0 ? available : received).toFixed(4),
+          unitPrice: Number(line.unitPrice).toFixed(4),
+          discountPercent: Number(line.discountPercent ?? 0).toFixed(4),
+          taxCodeId: line.taxCodeId ?? undefined,
+          taxRate: Number(line.taxRate ?? 0).toFixed(4),
+        };
+      }),
+    );
+  }, [goodsReceiptId, isEdit, selectedOrder.data]);
+
+  useEffect(() => {
+    if (
+      isEdit ||
+      !selectedOrder.data ||
+      !selectedReceipt.data ||
+      selectedReceipt.data.purchaseOrderId !== selectedOrder.data.id
+    ) {
+      return;
+    }
+    const prices = new Map(
+      (selectedOrder.data.lines ?? []).flatMap((line) => (line.productId ? [[line.productId, line.unitPrice] as const] : [])),
+    );
+    setLines(
+      (selectedReceipt.data.lines ?? []).map((line) => ({
+        productId: line.productId ?? undefined,
+        productCode: line.productCode ?? undefined,
+        productName: line.productName ?? "Receipt line",
+        description: line.description ?? undefined,
+        unitOfMeasure: line.unitOfMeasure ?? undefined,
+        quantity: line.receivedQuantity ?? line.quantity ?? "0",
+        unitPrice: line.unitCost ?? prices.get(line.productId ?? "") ?? "0",
+        discountPercent: "0",
+        taxCodeId: undefined,
+        taxRate: "0",
+      })),
+    );
+  }, [goodsReceiptId, isEdit, selectedOrder.data, selectedReceipt.data]);
 
   useEffect(() => {
     if (isEdit || purchaseOrderId || !requestedVendorId) {
@@ -121,12 +182,24 @@ export default function VendorBillFormPage() {
     }
   }, [formOptions.data, isEdit, purchaseOrderId, requestedVendorId]);
 
+  const eligibleOrders = (formOptions.data?.purchaseOrders ?? []).filter(
+    (order) => BILLABLE_PO_STATUSES.includes(order.status) && !order.deletedAt,
+  );
+  const postedReceipts = (selectedOrder.data?.receipts ?? []).filter((receipt) => receipt.status === "POSTED");
+  const currentOrder =
+    eligibleOrders.find((order) => order.id === purchaseOrderId) ??
+    selectedOrder.data ??
+    existing.data?.purchaseOrder ??
+    (purchaseOrderId ? formOptions.data?.purchaseOrders.find((order) => order.id === purchaseOrderId) : undefined);
   const totals = computeDocumentTotals(lines);
 
   async function selectOrder(value: string) {
     setPurchaseOrderId(value);
+    setGoodsReceiptId("");
+    setError(null);
     setFieldErrors({});
     if (!value) {
+      setLines([emptyLine()]);
       return;
     }
     const option = formOptions.data?.purchaseOrders.find((item) => item.id === value);
@@ -142,20 +215,6 @@ export default function VendorBillFormPage() {
       setVendorId(order.vendorId);
       setCurrencyCode(order.currencyCode || "PKR");
       setPaymentTermId(order.paymentTermId ?? "");
-      setLines(
-        (order.lines ?? []).map((line) => ({
-          productId: line.productId ?? undefined,
-          productCode: line.productCode ?? undefined,
-          productName: line.productName,
-          description: line.description ?? undefined,
-          unitOfMeasure: line.unitOfMeasure ?? undefined,
-          quantity: Number(line.quantity).toFixed(4),
-          unitPrice: Number(line.unitPrice).toFixed(4),
-          discountPercent: Number(line.discountPercent ?? 0).toFixed(4),
-          taxCodeId: line.taxCodeId ?? undefined,
-          taxRate: Number(line.taxRate ?? 0).toFixed(4),
-        })),
-      );
     } catch (loadError) {
       setError(getApiErrorMessage(loadError));
     }
@@ -173,9 +232,9 @@ export default function VendorBillFormPage() {
 
   async function refreshAfterSave() {
     await Promise.all([
-      queryClient.invalidateQueries({ queryKey: purchasingKeys.bills.all() }), queryClient.invalidateQueries({ queryKey: purchasingKeys.hub() }),
       queryClient.invalidateQueries({ queryKey: purchasingKeys.bills.all() }),
-      queryClient.invalidateQueries({ queryKey: purchasingKeys.payments.all() }), queryClient.invalidateQueries({ queryKey: purchasingKeys.hub() }),
+      queryClient.invalidateQueries({ queryKey: purchasingKeys.orders.all() }),
+      queryClient.invalidateQueries({ queryKey: purchasingKeys.receipts.all() }),
       queryClient.invalidateQueries({ queryKey: purchasingKeys.payments.all() }),
       queryClient.invalidateQueries({ queryKey: purchasingKeys.hub() }),
     ]);
@@ -191,6 +250,20 @@ export default function VendorBillFormPage() {
     if (formOptions.data && !formOptions.data.vendors.some((vendor) => vendor.id === vendorId && vendor.status === "ACTIVE")) {
       setFieldErrors({ vendorId: "Choose an active vendor." });
       return;
+    }
+    if (!isEdit && purchaseOrderId) {
+      if (currentOrder?.status && !BILLABLE_PO_STATUSES.includes(currentOrder.status)) {
+        setFieldErrors({ goodsReceiptId: `A ${statusLabel(currentOrder.status)} purchase order cannot be billed.` });
+        return;
+      }
+      if (!goodsReceiptId) {
+        setFieldErrors({ goodsReceiptId: "Choose a posted goods receipt." });
+        return;
+      }
+      if (!postedReceipts.some((receipt) => receipt.id === goodsReceiptId)) {
+        setFieldErrors({ goodsReceiptId: "Choose a posted goods receipt for this purchase order." });
+        return;
+      }
     }
     const invalid = lines.findIndex((line) => !line.productId);
     if (invalid >= 0) {
@@ -211,7 +284,7 @@ export default function VendorBillFormPage() {
       taxRate: line.taxRate || "0",
       expenseAccount: expenseAccount || undefined,
     }));
-  const body: VendorBillWrite = {
+    const body: VendorBillWrite = {
       vendorId,
       billDate,
       dueDate: dueDate || undefined,
@@ -243,6 +316,7 @@ export default function VendorBillFormPage() {
       const createBody: VendorBillCreate = {
         ...body,
         purchaseOrderId: purchaseOrderId || undefined,
+        goodsReceiptId: purchaseOrderId ? goodsReceiptId : undefined,
       };
       if (shouldOmitLines) {
         delete (createBody as Partial<VendorBillCreate>).lines;
@@ -269,9 +343,9 @@ export default function VendorBillFormPage() {
         description="Link a bill to a purchase order or enter a standalone invoice, then approve it for payment."
       />
 
-      {existing.isError || selectedOrder.isError ? (
+      {existing.isError || selectedOrder.isError || selectedReceipt.isError ? (
         <p className="text-sm text-red-700">
-          {getApiErrorMessage(existing.error ?? selectedOrder.error)}
+          {getApiErrorMessage(existing.error ?? selectedOrder.error ?? selectedReceipt.error)}
         </p>
       ) : null}
       {error ? (
@@ -292,11 +366,43 @@ export default function VendorBillFormPage() {
               onChange={(event) => selectOrder(event.target.value)}
             >
               <option value="">Standalone bill</option>
-              {(formOptions.data?.purchaseOrders ?? []).map((order) => (
+              {eligibleOrders.map((order) => (
                 <option key={order.id} value={order.id}>
-                  {order.purchaseOrderNumber ?? order.orderNumber ?? order.id.slice(0, 8)} · {order.vendor?.displayName ?? order.vendor?.name ?? "Vendor"}
+                  {order.purchaseOrderNumber ?? order.orderNumber ?? order.id.slice(0, 8)} · {statusLabel(order.status)} ·{" "}
+                  {order.vendor?.displayName ?? order.vendor?.name ?? "Vendor"}
                 </option>
               ))}
+              {purchaseOrderId && !eligibleOrders.some((order) => order.id === purchaseOrderId) ? (
+                <option value={purchaseOrderId}>
+                  {currentOrder?.purchaseOrderNumber ?? currentOrder?.orderNumber ?? purchaseOrderId.slice(0, 8)} ·{" "}
+                  {currentOrder?.status ? statusLabel(currentOrder.status) : "Purchase order"}
+                </option>
+              ) : null}
+            </select>
+          </FormField>
+          <FormField label="Goods receipt" htmlFor="goodsReceiptId" error={fieldErrors.goodsReceiptId} required={!isEdit && Boolean(purchaseOrderId)}>
+            <select
+              id="goodsReceiptId"
+              className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-50"
+              value={goodsReceiptId}
+              disabled={isEdit || !purchaseOrderId || busy}
+              required={!isEdit && Boolean(purchaseOrderId)}
+              onChange={(event) => {
+                setGoodsReceiptId(event.target.value);
+                setFieldErrors((current) => ({ ...current, goodsReceiptId: undefined }));
+              }}
+            >
+              <option value="">{purchaseOrderId ? "Choose a posted receipt" : "Select a purchase order first"}</option>
+              {postedReceipts.map((receipt) => (
+                <option key={receipt.id} value={receipt.id}>
+                  {receipt.receiptNumber ?? receipt.id.slice(0, 8)} · {receipt.receiptDate.slice(0, 10)}
+                </option>
+              ))}
+              {goodsReceiptId && !postedReceipts.some((receipt) => receipt.id === goodsReceiptId) ? (
+                <option value={goodsReceiptId}>
+                  {selectedReceipt.data?.receiptNumber ?? goodsReceiptId.slice(0, 8)} · {statusLabel(selectedReceipt.data?.status ?? "DRAFT")}
+                </option>
+              ) : null}
             </select>
           </FormField>
           <FormField label="Vendor" htmlFor="vendorId" error={fieldErrors.vendorId} required>
@@ -387,7 +493,12 @@ export default function VendorBillFormPage() {
         </fieldset>
 
         <div className="border-t border-slate-100 pt-4">
-          <h2 className="mb-2 text-sm font-semibold text-slate-900">Bill lines</h2>
+          <div className="mb-2 flex items-center justify-between gap-3">
+            <h2 className="text-sm font-semibold text-slate-900">Bill lines</h2>
+            {!isEdit && purchaseOrderId ? (
+              <span className="text-xs text-slate-500">Derived from the selected goods receipt</span>
+            ) : null}
+          </div>
           <LinesEditor
             lines={lines}
             onChange={(updated) => {
@@ -397,7 +508,7 @@ export default function VendorBillFormPage() {
             products={formOptions.data?.products ?? []}
             taxCodes={formOptions.data?.taxCodes ?? []}
             currency={currencyCode}
-            disabled={busy}
+            disabled={busy || (!isEdit && Boolean(purchaseOrderId))}
             invalidLines={lines.flatMap((line, index) => (!line.productId ? [index] : []))}
           />
           {fieldErrors.lines ? (
@@ -432,7 +543,15 @@ export default function VendorBillFormPage() {
           <Link className="inline-flex h-9 items-center rounded-md border border-slate-300 px-3 text-sm text-slate-700" to={id ? `/purchasing/bills/${id}` : "/purchasing/bills"}>
             Cancel
           </Link>
-          <Button className="h-9 bg-brand-800 hover:bg-brand-900" disabled={busy || existing.isLoading} onClick={submit}>
+          <Button
+            className="h-9 bg-brand-800 hover:bg-brand-900"
+            disabled={
+              busy ||
+              existing.isLoading ||
+              (!isEdit && Boolean(purchaseOrderId) && (selectedOrder.isLoading || selectedReceipt.isLoading))
+            }
+            onClick={submit}
+          >
             {busy ? "Saving…" : isEdit ? "Save changes" : "Create bill"}
           </Button>
         </div>

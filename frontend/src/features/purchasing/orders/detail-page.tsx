@@ -16,6 +16,7 @@ import {
   deletePurchaseOrder,
   getPurchaseOrder,
   restorePurchaseOrder,
+  type PurchaseOrderLine,
   type PurchaseOrderStatus,
 } from "../api.ts";
 import {
@@ -120,7 +121,7 @@ export default function PurchaseOrderDetailPage() {
   const allowedTransitions = transitions.filter(canChangeStatus);
   const canEdit = canUpdate && row.status === "DRAFT" && !row.deletedAt;
   const canReceive = canCreate && !row.deletedAt && ["APPROVED", "SENT", "PARTIALLY_RECEIVED"].includes(row.status);
-  const canBill = canCreate && !row.deletedAt && ["RECEIVED", "PARTIALLY_RECEIVED", "SENT"].includes(row.status);
+  const canBill = canCreate && !row.deletedAt && ["RECEIVED", "PARTIALLY_BILLED", "BILLED"].includes(row.status);
   const printProps = buildPrintableProps({
     type: "PURCHASE ORDER",
     documentNumber: docNumber(row),
@@ -213,6 +214,11 @@ export default function PurchaseOrderDetailPage() {
             This purchase order was deleted on {formatDate(row.deletedAt)}.
           </p>
         ) : null}
+        {row.status === "PARTIALLY_BILLED" ? (
+          <p className="mt-3 rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
+            This purchase order has been partially billed. Remaining quantities can still be billed from posted receipts.
+          </p>
+        ) : null}
         {actionError ? (
           <p role="alert" className="mt-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
             {actionError}
@@ -231,12 +237,14 @@ export default function PurchaseOrderDetailPage() {
         <div className="flex flex-col gap-4">
           <Panel title="Order lines">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[640px] text-sm">
+              <table className="w-full min-w-[760px] text-sm">
                 <thead>
                   <tr className="border-b border-slate-200 text-left text-xs uppercase tracking-wide text-slate-500">
                     <th className="py-2 pr-3">Item</th>
                     <th className="py-2 pr-3 text-right">Ordered</th>
                     <th className="py-2 pr-3 text-right">Received</th>
+                    <th className="py-2 pr-3 text-right">Billed</th>
+                    <th className="py-2 pr-3 text-right">Billable</th>
                     <th className="py-2 pr-3 text-right">Unit price</th>
                     <th className="py-2 pr-3 text-right">Tax</th>
                     <th className="py-2 text-right">Total</th>
@@ -257,6 +265,8 @@ export default function PurchaseOrderDetailPage() {
                           <span className="mt-0.5 block text-[11px] text-amber-700">{formatQuantity(remainingQuantity(line))} open</span>
                         ) : null}
                       </td>
+                      <td className="py-2 pr-3 text-right tabular-nums">{formatQuantity(line.billedQuantity ?? "0")}</td>
+                      <td className="py-2 pr-3 text-right tabular-nums">{formatQuantity(billableQuantity(line))}</td>
                       <td className="py-2 pr-3 text-right tabular-nums">{formatMoney(line.unitPrice, row.currencyCode)}</td>
                       <td className="py-2 pr-3 text-right tabular-nums">{formatMoney(line.lineTax, row.currencyCode)}</td>
                       <td className="py-2 text-right font-medium tabular-nums">{formatMoney(line.lineTotal, row.currencyCode)}</td>
@@ -265,7 +275,7 @@ export default function PurchaseOrderDetailPage() {
                 </tbody>
                 <tfoot>
                   <tr>
-                    <td colSpan={5} className="pt-3 text-right font-semibold text-slate-900">Order total</td>
+                    <td colSpan={7} className="pt-3 text-right font-semibold text-slate-900">Order total</td>
                     <td className="pt-3 text-right font-semibold tabular-nums text-slate-950">{formatMoney(row.total, row.currencyCode)}</td>
                   </tr>
                 </tfoot>
@@ -335,7 +345,7 @@ export default function PurchaseOrderDetailPage() {
           </Panel>
           <Panel title="Status workflow">
             <ol className="flex flex-col gap-2 text-sm">
-              {(["DRAFT", "APPROVED", "SENT", "PARTIALLY_RECEIVED", "RECEIVED", "BILLED", "CLOSED"] as PurchaseOrderStatus[]).map((status) => (
+              {(["DRAFT", "APPROVED", "SENT", "PARTIALLY_RECEIVED", "RECEIVED", "PARTIALLY_BILLED", "BILLED", "CLOSED"] as PurchaseOrderStatus[]).map((status) => (
                 <li key={status} className="flex items-center gap-2">
                   <span className={`h-2 w-2 rounded-full ${row.status === status ? "bg-brand-600" : "bg-slate-300"}`} />
                   <span className={row.status === status ? "font-medium text-slate-900" : "text-slate-500"}>{statusLabel(status)}</span>
@@ -407,4 +417,11 @@ function FormLabel({ label, htmlFor, children }: { label: string; htmlFor: strin
       {children}
     </div>
   );
+}
+
+function billableQuantity(line: PurchaseOrderLine): number {
+  if (line.billableQuantity != null) {
+    return Math.max(Number(line.billableQuantity) || 0, 0);
+  }
+  return Math.max((Number(line.receivedQuantity ?? 0) || 0) - (Number(line.billedQuantity ?? 0) || 0), 0);
 }

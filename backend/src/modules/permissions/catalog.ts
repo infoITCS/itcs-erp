@@ -7,6 +7,8 @@ export type PermissionAction =
   | "delete"
   | "restore"
   | "approve"
+  | "post"
+  | "pay"
   | "manage"
   | "export";
 
@@ -115,17 +117,23 @@ export const PERMISSION_MODULES = {
     description: "Purchase requests, orders, and supplier approvals",
     sortOrder: 41,
   },
+  "vendor-quotes": {
+    name: "Vendor Quotes",
+    group: "Supply chain",
+    description: "Supplier quotations, acceptance, and purchase order conversion",
+    sortOrder: 42,
+  },
   vendors: {
     name: "Vendors",
     group: "Supply chain",
     description: "Supplier accounts and commercial terms",
-    sortOrder: 42,
+    sortOrder: 43,
   },
   inventory: {
     name: "Inventory",
     group: "Supply chain",
     description: "Stock levels, adjustments, and availability",
-    sortOrder: 43,
+    sortOrder: 44,
   },
   accounting: {
     name: "Accounting",
@@ -231,8 +239,10 @@ export const PERMISSION_ACTION_META: Record<
   delete: { label: "Delete", description: "Delete", risk: "sensitive", sortOrder: 40 },
   restore: { label: "Restore", description: "Restore", risk: "sensitive", sortOrder: 50 },
   approve: { label: "Approve", description: "Approve", risk: "critical", sortOrder: 60 },
-  manage: { label: "Manage", description: "Manage", risk: "critical", sortOrder: 70 },
-  export: { label: "Export", description: "Export", risk: "sensitive", sortOrder: 80 },
+  post: { label: "Post", description: "Post to ledger", risk: "critical", sortOrder: 70 },
+  pay: { label: "Pay", description: "Record payment", risk: "critical", sortOrder: 80 },
+  manage: { label: "Manage", description: "Manage", risk: "critical", sortOrder: 90 },
+  export: { label: "Export", description: "Export", risk: "sensitive", sortOrder: 100 },
 };
 
 function definePermissions(
@@ -265,10 +275,11 @@ export const ERP_PERMISSIONS: PermissionDefinition[] = [
   ...definePermissions("payments", ["read", "create", "update", "delete"]),
   ...definePermissions("products", standardActions),
   ...definePermissions("purchasing", documentActions),
+  ...definePermissions("vendor-quotes", documentActions),
   ...definePermissions("vendors", standardActions),
   ...definePermissions("inventory", ["read", "create", "update", "delete", "manage"]),
   ...definePermissions("accounting", ["read", "create", "update", "delete", "manage"]),
-  ...definePermissions("expenses", ["read", "create", "update", "delete", "approve"]),
+  ...definePermissions("expenses", ["read", "create", "update", "delete", "approve", "post", "pay"]),
   ...definePermissions("currencies", ["read", "manage"]),
   ...definePermissions("projects", ["read", "create", "update", "delete"]),
   ...definePermissions("tasks", ["read", "create", "update", "delete"]),
@@ -356,6 +367,7 @@ export const ROLE_PRESETS: RolePreset[] = [
       "sales-orders:approve",
       "invoices:approve",
       "purchasing:approve",
+      "vendor-quotes:approve",
       "expenses:approve",
     ]),
   },
@@ -379,6 +391,7 @@ export const ROLE_PRESETS: RolePreset[] = [
         payments: ["read", "create", "update"],
         products: standardActions,
         purchasing: ["read", "create", "update", "delete", "restore"],
+        "vendor-quotes": ["read", "create", "update", "delete", "restore"],
         vendors: ["read", "create", "update", "delete", "restore"],
         inventory: ["read", "create", "update", "delete", "manage"],
         projects: ["read", "create", "update", "delete"],
@@ -459,6 +472,7 @@ export const ROLE_PRESETS: RolePreset[] = [
     permissions: uniqueCodes([
       ...codesFor({
         vendors: ["read", "create", "update", "delete", "restore"],
+        "vendor-quotes": ["read", "create", "update", "delete", "restore", "approve"],
         purchasing: ["read", "create", "update", "delete", "restore", "approve"],
         products: ["read"],
         inventory: ["read"],
@@ -474,6 +488,7 @@ export const ROLE_PRESETS: RolePreset[] = [
     permissions: uniqueCodes([
       ...codesFor({
         vendors: ["read", "create", "update"],
+        "vendor-quotes": ["read", "create", "update"],
         purchasing: ["read", "create", "update"],
         products: ["read"],
         inventory: ["read"],
@@ -505,7 +520,7 @@ export const ROLE_PRESETS: RolePreset[] = [
         invoices: documentActions,
         payments: ["read", "create", "update", "delete"],
         accounting: ["read", "create", "update", "delete", "manage"],
-        expenses: ["read", "create", "update", "delete", "approve"],
+        expenses: ["read", "create", "update", "delete", "approve", "post", "pay"],
         currencies: ["read", "manage"],
         customers: ["read"],
         "sales-orders": ["read"],
@@ -524,7 +539,7 @@ export const ROLE_PRESETS: RolePreset[] = [
         invoices: ["read", "create", "update"],
         payments: ["read", "create", "update"],
         accounting: ["read", "create", "update"],
-        expenses: ["read", "create", "update"],
+        expenses: ["read", "create", "update", "post", "pay"],
         currencies: ["read"],
         reports: ["read"],
       }),

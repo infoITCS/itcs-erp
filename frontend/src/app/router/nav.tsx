@@ -124,6 +124,13 @@ export const navItems: NavItem[] = [
     page: lazy(() => import("@/features/purchasing/index.tsx")),
   },
   {
+    path: "/vendor-quotes",
+    label: "Vendor Quotes",
+    group: "Supply chain",
+    permission: "vendor-quotes:read",
+    page: lazy(() => import("@/features/vendor-quotes/index.tsx")),
+  },
+  {
     path: "/purchasing/orders",
     label: "Purchase Orders",
     group: "Supply chain",

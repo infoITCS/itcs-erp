@@ -22,6 +22,7 @@ import { createCurrenciesModule } from "./currencies";
 import { createDocumentSequencesModule } from "./document-sequences";
 import { createOrganizationsModule } from "./organizations";
 import { createPurchasingModule } from "./purchasing";
+import { createVendorQuoteModule } from "./vendor-quotes";
 import { createVendorsModule } from "./vendors";
 import { createInventoryModule } from "./inventory";
 import { createAccountingModule } from "./accounting";
@@ -58,6 +59,7 @@ export function createModules(deps: ModuleDependencies): AppModule[] {
     createDocumentSequencesModule(deps),
     createOrganizationsModule(deps),
     createPurchasingModule(deps),
+    createVendorQuoteModule(deps),
     createVendorsModule(deps),
     createInventoryModule(deps),
     createAccountingModule(deps),

@@ -37,6 +37,7 @@ export type PurchaseOrderStatus =
   | "SENT"
   | "PARTIALLY_RECEIVED"
   | "RECEIVED"
+  | "PARTIALLY_BILLED"
   | "BILLED"
   | "CLOSED"
   | "CANCELLED";
@@ -47,17 +48,34 @@ export const PURCHASE_ORDER_STATUSES: PurchaseOrderStatus[] = [
   "SENT",
   "PARTIALLY_RECEIVED",
   "RECEIVED",
+  "PARTIALLY_BILLED",
   "BILLED",
   "CLOSED",
   "CANCELLED",
 ];
 
+export const PURCHASE_ORDER_STATUS_LABELS: Record<PurchaseOrderStatus, string> = {
+  DRAFT: "Draft",
+  APPROVED: "Approved",
+  SENT: "Sent",
+  PARTIALLY_RECEIVED: "Partially received",
+  RECEIVED: "Received",
+  PARTIALLY_BILLED: "Partially billed",
+  BILLED: "Billed",
+  CLOSED: "Closed",
+  CANCELLED: "Cancelled",
+};
+
+export const PURCHASE_ORDER_STATUS_OPTIONS: Array<{ value: PurchaseOrderStatus; label: string }> =
+  PURCHASE_ORDER_STATUSES.map((value) => ({ value, label: PURCHASE_ORDER_STATUS_LABELS[value] }));
+
 export const PURCHASE_ORDER_STATUS_TRANSITIONS: Record<PurchaseOrderStatus, PurchaseOrderStatus[]> = {
   DRAFT: ["APPROVED", "CANCELLED"],
   APPROVED: ["SENT", "CANCELLED"],
-  SENT: ["CANCELLED"],
-  PARTIALLY_RECEIVED: ["CANCELLED"],
-  RECEIVED: ["CLOSED", "CANCELLED"],
+  SENT: ["PARTIALLY_RECEIVED", "CANCELLED"],
+  PARTIALLY_RECEIVED: ["RECEIVED", "CANCELLED"],
+  RECEIVED: ["PARTIALLY_BILLED", "BILLED", "CLOSED"],
+  PARTIALLY_BILLED: ["BILLED", "CLOSED"],
   BILLED: ["CLOSED", "CANCELLED"],
   CLOSED: [],
   CANCELLED: [],
@@ -87,6 +105,8 @@ export const VENDOR_PAYMENT_METHODS: VendorPaymentMethod[] = [
 export interface PurchaseOrderLine extends DocumentLine {
   purchaseOrderLineId?: string;
   receivedQuantity?: string;
+  billedQuantity?: string;
+  billableQuantity?: string;
   sourceSalesOrderLineId?: string | null;
   location?: string | null;
 }
@@ -134,6 +154,7 @@ export interface PurchaseOrder {
 
 export interface PurchaseOrderOption {
   id: string;
+  deletedAt?: string | null;
   purchaseOrderNumber?: string | null;
   orderNumber?: string | null;
   vendorId: string;
@@ -190,6 +211,8 @@ export interface ReceivableLineOption {
   quantity: string;
   orderedQuantity?: string;
   receivedQuantity?: string;
+  billedQuantity?: string;
+  billableQuantity?: string;
   pendingQuantity?: string;
   availableQuantity?: string;
   unitPrice?: string;
@@ -206,6 +229,7 @@ export interface ReceiptLine {
   orderedQuantity?: string;
   quantity?: string;
   receivedQuantity?: string;
+  unitCost?: string;
   location?: string | null;
   unitOfMeasure?: string | null;
 }
@@ -265,6 +289,7 @@ export interface VendorBill {
   vendor?: VendorOption | null;
   purchaseOrderId?: string | null;
   purchaseOrder?: PurchaseOrderOption | null;
+  goodsReceiptId?: string | null;
   status: BillStatus;
   billDate: string;
   dueDate?: string | null;
@@ -335,11 +360,14 @@ export interface VendorBillWrite {
   expenseAccount?: string | null;
   liabilityAccount?: string | null;
   notes?: string | null;
+  goodsReceiptId?: string | null;
   lines: BillLineWrite[];
 }
 
-export interface VendorBillCreate extends VendorBillWrite {
+export interface VendorBillCreate extends Omit<VendorBillWrite, "lines"> {
   purchaseOrderId?: string;
+  goodsReceiptId?: string;
+  lines?: BillLineWrite[];
 }
 
 export interface PaymentAllocation {

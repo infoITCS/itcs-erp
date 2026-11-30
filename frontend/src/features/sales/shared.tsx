@@ -170,13 +170,19 @@ export function statusLabel(status: string): string {
 export function statusTone(status: string): string {
   switch (status) {
     case "ACCEPTED":
+    case "APPROVED":
     case "CONFIRMED":
     case "PAID":
+    case "POSTED":
+    case "RECONCILED":
     case "FULFILLED":
     case "RECEIVED":
       return "bg-emerald-50 text-emerald-800 ring-emerald-200";
     case "SENT":
+    case "SUBMITTED":
     case "PROCESSING":
+    case "PARTIALLY_RECEIVED":
+    case "PARTIALLY_BILLED":
       return "bg-sky-50 text-sky-800 ring-sky-200";
     case "REJECTED":
     case "EXPIRED":

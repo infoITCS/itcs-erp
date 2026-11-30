@@ -43,6 +43,7 @@ enum PurchaseOrderStatus {
   SENT
   PARTIALLY_RECEIVED
   RECEIVED
+  PARTIALLY_BILLED
   BILLED
   CLOSED
   CANCELLED
@@ -88,6 +89,44 @@ enum VendorPaymentMethod {
   @@map("vendor_payment_method")
 }
 
+enum VendorQuoteStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  REJECTED
+  CONVERTED
+  EXPIRED
+  CANCELLED
+
+  @@map("vendor_quote_status")
+}
+
+enum ExpenseStatus {
+  DRAFT
+  APPROVED
+  PARTIALLY_PAID
+  PAID
+  REJECTED
+  VOID
+
+  @@map("expense_status")
+}
+
+enum JournalEntryStatus {
+  DRAFT
+  POSTED
+
+  @@map("journal_entry_status")
+}
+
+enum ExpensePaymentStatus {
+  UNPAID
+  PARTIAL
+  PAID
+
+  @@map("expense_payment_status")
+}
+
 enum InventoryMovementType {
   PURCHASE_RECEIPT
   PURCHASE_RETURN
@@ -109,9 +148,12 @@ enum DocumentType {
   SALES_ORDER
   INVOICE
   PURCHASE_ORDER
+  VENDOR_QUOTE
   GOODS_RECEIPT
   BILL
   VENDOR_PAYMENT
+  EXPENSE
+  JOURNAL_ENTRY
   TENDER
   PAYMENT
   RENEWAL
@@ -431,14 +473,16 @@ enum ResellerStatus {
 /// Company boundary. Later operational tables will reference this id.
 /// One row is seeded now. This is not SaaS tenant isolation.
 model Organization {
-  id                    String             @id @default(uuid()) @db.Uuid
-  code                  String             @unique @db.VarChar(32)
-  name                  String             @db.VarChar(200)
-  status                OrganizationStatus @default(ACTIVE)
-  baseCurrencyCode      String             @map("base_currency_code") @db.Char(3)
-  auditLogRetentionDays Int                @default(365) @map("audit_log_retention_days")
-  createdAt             DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt             DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                               String             @id @default(uuid()) @db.Uuid
+  code                             String             @unique @db.VarChar(32)
+  name                             String             @db.VarChar(200)
+  status                           OrganizationStatus @default(ACTIVE)
+  baseCurrencyCode                 String             @map("base_currency_code") @db.Char(3)
+  auditLogRetentionDays            Int                @default(365) @map("audit_log_retention_days")
+  purchaseQuantityTolerancePercent Decimal            @default(2) @map("purchase_quantity_tolerance_percent") @db.Decimal(7, 4)
+  purchasePriceTolerancePercent    Decimal            @default(5) @map("purchase_price_tolerance_percent") @db.Decimal(7, 4)
+  createdAt                        DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                        DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   baseCurrency             Currency                     @relation(fields: [baseCurrencyCode], references: [code])
   members                  OrganizationMember[]
@@ -480,6 +524,14 @@ model Organization {
   goodsReceiptLines        GoodsReceiptLine[]
   vendorBills              VendorBill[]
   vendorBillLines          VendorBillLine[]
+  vendorQuotes             VendorQuote[]
+  vendorQuoteLines         VendorQuoteLine[]
+  expenses                 Expense[]
+  expenseLines             ExpenseLine[]
+  expenseAttachments       ExpenseAttachment[]
+  journalEntries           JournalEntry[]
+  journalLines             JournalLine[]
+  idempotencyRecords       IdempotencyRecord[]
   vendorPayments           VendorPayment[]
   vendorPaymentAllocations VendorPaymentAllocation[]
   inventoryMovements       InventoryMovement[]
@@ -573,6 +625,15 @@ model User {
   vendorBillsUpdated          VendorBill[]                 @relation("VendorBillUpdatedBy")
   vendorPaymentsCreated       VendorPayment[]              @relation("VendorPaymentCreatedBy")
   vendorPaymentsUpdated       VendorPayment[]              @relation("VendorPaymentUpdatedBy")
+  vendorQuotesOwned           VendorQuote[]                @relation("VendorQuoteOwner")
+  vendorQuotesCreated         VendorQuote[]                @relation("VendorQuoteCreatedBy")
+  vendorQuotesUpdated         VendorQuote[]                @relation("VendorQuoteUpdatedBy")
+  expensesOwned               Expense[]                    @relation("ExpenseOwner")
+  expensesCreated             Expense[]                    @relation("ExpenseCreatedBy")
+  expensesUpdated             Expense[]                    @relation("ExpenseUpdatedBy")
+  expenseAttachmentsUploaded  ExpenseAttachment[]          @relation("ExpenseAttachmentUploadedBy")
+  journalEntriesCreated       JournalEntry[]               @relation("JournalEntryCreatedBy")
+  journalEntriesUpdated       JournalEntry[]               @relation("JournalEntryUpdatedBy")
   inventoryMovementsCreated   InventoryMovement[]          @relation("InventoryMovementCreatedBy")
 
   @@index([status])
@@ -736,6 +797,9 @@ model Currency {
   goodsReceipts  GoodsReceipt[]
   vendorBills    VendorBill[]
   vendorPayments VendorPayment[]
+  vendorQuotes   VendorQuote[]
+  expenses       Expense[]
+  journalEntries JournalEntry[]
   baseRates      ExchangeRate[]  @relation("ExchangeRateBase")
 
   quoteRates ExchangeRate[] @relation("ExchangeRateQuote")
@@ -765,6 +829,8 @@ model PaymentTerm {
   vendors        Vendor[]
   purchaseOrders PurchaseOrder[]
   vendorBills    VendorBill[]
+  vendorQuotes   VendorQuote[]
+  expenses       Expense[]
 
   @@unique([organizationId, code])
   @@index([organizationId, isActive])
@@ -843,6 +909,7 @@ model AccountingCategory {
 
   organization Organization @relation(fields: [organizationId], references: [id])
   customers    Customer[]
+  expenses     Expense[]
 
   @@unique([organizationId, code])
   @@index([organizationId, isActive])
@@ -1279,6 +1346,8 @@ model TaxCode {
   vendors            Vendor[]
   purchaseOrderLines PurchaseOrderLine[]
   vendorBillLines    VendorBillLine[]
+  vendorQuoteLines   VendorQuoteLine[]
+  expenseLines       ExpenseLine[]
 
   @@unique([organizationId, code])
   @@map("tax_codes")
@@ -1333,6 +1402,8 @@ model Product {
   purchaseOrderLines   PurchaseOrderLine[]
   goodsReceiptLines    GoodsReceiptLine[]
   vendorBillLines      VendorBillLine[]
+  vendorQuoteLines     VendorQuoteLine[]
+  expenseLines         ExpenseLine[]
   inventoryMovements   InventoryMovement[]
   inventoryBalances    InventoryBalance[]
 
@@ -2007,6 +2078,8 @@ model Vendor {
   goodsReceipts  GoodsReceipt[]
   bills          VendorBill[]
   payments       VendorPayment[]
+  quotes         VendorQuote[]
+  expenses       Expense[]
 
   @@unique([organizationId, vendorNumber])
   @@index([organizationId, createdAt, id])
@@ -2062,6 +2135,7 @@ model PurchaseOrder {
   lines            PurchaseOrderLine[]
   receipts         GoodsReceipt[]
   bills            VendorBill[]
+  quotes           VendorQuote[]
 
   @@unique([organizationId, purchaseOrderNumber])
   @@index([organizationId, createdAt, id])
@@ -2136,6 +2210,7 @@ model GoodsReceipt {
   createdBy     User               @relation("GoodsReceiptCreatedBy", fields: [createdById], references: [id])
   updatedBy     User               @relation("GoodsReceiptUpdatedBy", fields: [updatedById], references: [id])
   lines         GoodsReceiptLine[]
+  bills         VendorBill[]
 
   @@unique([organizationId, receiptNumber])
   @@index([organizationId, createdAt, id])
@@ -2179,6 +2254,7 @@ model VendorBill {
   organizationId     String           @map("organization_id") @db.Uuid
   billNumber         String           @map("bill_number") @db.VarChar(32)
   purchaseOrderId    String?          @map("purchase_order_id") @db.Uuid
+  goodsReceiptId     String?          @map("goods_receipt_id") @db.Uuid
   vendorId           String           @map("vendor_id") @db.Uuid
   ownerUserId        String           @map("owner_user_id") @db.Uuid
   status             VendorBillStatus @default(DRAFT)
@@ -2210,6 +2286,7 @@ model VendorBill {
 
   organization       Organization              @relation(fields: [organizationId], references: [id])
   purchaseOrder      PurchaseOrder?            @relation(fields: [purchaseOrderId], references: [id])
+  goodsReceipt       GoodsReceipt?             @relation(fields: [goodsReceiptId], references: [id])
   vendor             Vendor                    @relation(fields: [vendorId], references: [id])
   owner              User                      @relation("VendorBillOwner", fields: [ownerUserId], references: [id])
   currency           Currency                  @relation(fields: [currencyCode], references: [code])
@@ -2224,6 +2301,7 @@ model VendorBill {
   @@index([organizationId, status, createdAt])
   @@index([organizationId, vendorId, createdAt])
   @@index([organizationId, purchaseOrderId])
+  @@index([organizationId, goodsReceiptId])
   @@index([organizationId, dueDate])
   @@map("vendor_bills")
 }
@@ -2308,6 +2386,267 @@ model VendorPaymentAllocation {
   @@index([organizationId, paymentId])
   @@index([organizationId, billId])
   @@map("vendor_payment_allocations")
+}
+
+model VendorQuote {
+  id                       String            @id @default(uuid()) @db.Uuid
+  organizationId           String            @map("organization_id") @db.Uuid
+  quoteNumber              String            @map("quote_number") @db.VarChar(32)
+  vendorId                 String            @map("vendor_id") @db.Uuid
+  sourceVendorQuoteId      String?           @map("source_vendor_quote_id") @db.Uuid
+  convertedPurchaseOrderId String?           @map("converted_purchase_order_id") @db.Uuid
+  ownerUserId              String            @map("owner_user_id") @db.Uuid
+  status                   VendorQuoteStatus @default(DRAFT)
+  quoteDate                DateTime          @map("quote_date") @db.Date
+  validUntil               DateTime?         @map("valid_until") @db.Date
+  vendorReference          String?           @map("vendor_reference") @db.VarChar(120)
+  currencyCode             String            @map("currency_code") @db.Char(3)
+  exchangeRateToBase       Decimal?          @map("exchange_rate_to_base") @db.Decimal(19, 8)
+  baseCurrencyCode         String?           @map("base_currency_code") @db.Char(3)
+  paymentTermId            String?           @map("payment_term_id") @db.Uuid
+  subtotal                 Decimal           @default(0) @db.Decimal(19, 4)
+  discountTotal            Decimal           @default(0) @map("discount_total") @db.Decimal(19, 4)
+  taxTotal                 Decimal           @default(0) @map("tax_total") @db.Decimal(19, 4)
+  total                    Decimal           @default(0) @db.Decimal(19, 4)
+  totalBase                Decimal?          @map("total_base") @db.Decimal(19, 4)
+  notes                    String?           @db.VarChar(4000)
+  terms                    String?           @db.VarChar(4000)
+  sentAt                   DateTime?         @map("sent_at") @db.Timestamptz(6)
+  acceptedAt               DateTime?         @map("accepted_at") @db.Timestamptz(6)
+  rejectedAt               DateTime?         @map("rejected_at") @db.Timestamptz(6)
+  cancelledAt              DateTime?         @map("cancelled_at") @db.Timestamptz(6)
+  createdById              String            @map("created_by_id") @db.Uuid
+  updatedById              String            @map("updated_by_id") @db.Uuid
+  deletedAt                DateTime?         @map("deleted_at") @db.Timestamptz(6)
+  createdAt                DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt                DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization           Organization      @relation(fields: [organizationId], references: [id])
+  vendor                 Vendor            @relation(fields: [vendorId], references: [id])
+  sourceQuote            VendorQuote?      @relation("VendorQuoteDuplicates", fields: [sourceVendorQuoteId], references: [id])
+  duplicates             VendorQuote[]     @relation("VendorQuoteDuplicates")
+  convertedPurchaseOrder PurchaseOrder?    @relation(fields: [convertedPurchaseOrderId], references: [id])
+  owner                  User              @relation("VendorQuoteOwner", fields: [ownerUserId], references: [id])
+  currency               Currency          @relation(fields: [currencyCode], references: [code])
+  paymentTerm            PaymentTerm?      @relation(fields: [paymentTermId], references: [id])
+  createdBy              User              @relation("VendorQuoteCreatedBy", fields: [createdById], references: [id])
+  updatedBy              User              @relation("VendorQuoteUpdatedBy", fields: [updatedById], references: [id])
+  lines                  VendorQuoteLine[]
+
+  @@unique([organizationId, quoteNumber])
+  @@index([organizationId, createdAt, id])
+  @@index([organizationId, status, createdAt])
+  @@index([organizationId, vendorId, quoteDate])
+  @@index([organizationId, convertedPurchaseOrderId])
+  @@map("vendor_quotes")
+}
+
+model VendorQuoteLine {
+  id              String   @id @default(uuid()) @db.Uuid
+  organizationId  String   @map("organization_id") @db.Uuid
+  vendorQuoteId   String   @map("vendor_quote_id") @db.Uuid
+  productId       String?  @map("product_id") @db.Uuid
+  productCode     String?  @map("product_code") @db.VarChar(64)
+  productName     String   @map("product_name") @db.VarChar(200)
+  description     String?  @db.VarChar(1000)
+  unitOfMeasure   String?  @map("unit_of_measure") @db.VarChar(32)
+  quantity        Decimal  @default(1) @db.Decimal(19, 4)
+  unitPrice       Decimal  @map("unit_price") @db.Decimal(19, 4)
+  discountPercent Decimal  @default(0) @map("discount_percent") @db.Decimal(7, 4)
+  taxCodeId       String?  @map("tax_code_id") @db.Uuid
+  taxCode         String?  @map("tax_code") @db.VarChar(32)
+  taxRate         Decimal  @default(0) @map("tax_rate") @db.Decimal(7, 4)
+  lineSubtotal    Decimal  @map("line_subtotal") @db.Decimal(19, 4)
+  lineDiscount    Decimal  @map("line_discount") @db.Decimal(19, 4)
+  lineTax         Decimal  @map("line_tax") @db.Decimal(19, 4)
+  lineTotal       Decimal  @map("line_total") @db.Decimal(19, 4)
+  isService       Boolean  @default(false) @map("is_service")
+  expenseAccount  String?  @map("expense_account") @db.VarChar(120)
+  sortOrder       Int      @default(0) @map("sort_order")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  vendorQuote  VendorQuote  @relation(fields: [vendorQuoteId], references: [id], onDelete: Cascade)
+  product      Product?     @relation(fields: [productId], references: [id], onDelete: SetNull)
+  taxCodeRef   TaxCode?     @relation(fields: [taxCodeId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, vendorQuoteId, sortOrder])
+  @@map("vendor_quote_lines")
+}
+
+model Expense {
+  id                      String               @id @default(uuid()) @db.Uuid
+  organizationId          String               @map("organization_id") @db.Uuid
+  expenseNumber           String               @map("expense_number") @db.VarChar(32)
+  vendorId                String?              @map("vendor_id") @db.Uuid
+  accountingCategoryId    String?              @map("accounting_category_id") @db.Uuid
+  ownerUserId             String               @map("owner_user_id") @db.Uuid
+  status                  ExpenseStatus        @default(DRAFT)
+  paymentStatus           ExpensePaymentStatus @default(UNPAID) @map("payment_status")
+  expenseDate             DateTime             @map("expense_date") @db.Date
+  dueDate                 DateTime?            @map("due_date") @db.Date
+  payee                   String               @db.VarChar(200)
+  vendorReference         String?              @map("vendor_reference") @db.VarChar(120)
+  currencyCode            String               @map("currency_code") @db.Char(3)
+  exchangeRateToBase      Decimal?             @map("exchange_rate_to_base") @db.Decimal(19, 8)
+  baseCurrencyCode        String?              @map("base_currency_code") @db.Char(3)
+  paymentTermId           String?              @map("payment_term_id") @db.Uuid
+  paymentMethod           VendorPaymentMethod? @map("payment_method")
+  bankAccount             String?              @map("bank_account") @db.VarChar(120)
+  bankReference           String?              @map("bank_reference") @db.VarChar(120)
+  paidDate                DateTime?            @map("paid_date") @db.Date
+  reconciledAt            DateTime?            @map("reconciled_at") @db.Timestamptz(6)
+  reconciliationReference String?              @map("reconciliation_reference") @db.VarChar(120)
+  subtotal                Decimal              @default(0) @db.Decimal(19, 4)
+  discountTotal           Decimal              @default(0) @map("discount_total") @db.Decimal(19, 4)
+  taxTotal                Decimal              @default(0) @map("tax_total") @db.Decimal(19, 4)
+  total                   Decimal              @default(0) @db.Decimal(19, 4)
+  totalBase               Decimal?             @map("total_base") @db.Decimal(19, 4)
+  notes                   String?              @db.VarChar(4000)
+  approvedAt              DateTime?            @map("approved_at") @db.Timestamptz(6)
+  rejectedAt              DateTime?            @map("rejected_at") @db.Timestamptz(6)
+  voidedAt                DateTime?            @map("voided_at") @db.Timestamptz(6)
+  createdById             String               @map("created_by_id") @db.Uuid
+  updatedById             String               @map("updated_by_id") @db.Uuid
+  deletedAt               DateTime?            @map("deleted_at") @db.Timestamptz(6)
+  createdAt               DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization       Organization        @relation(fields: [organizationId], references: [id])
+  vendor             Vendor?             @relation(fields: [vendorId], references: [id])
+  accountingCategory AccountingCategory? @relation(fields: [accountingCategoryId], references: [id])
+  owner              User                @relation("ExpenseOwner", fields: [ownerUserId], references: [id])
+  currency           Currency            @relation(fields: [currencyCode], references: [code])
+  paymentTerm        PaymentTerm?        @relation(fields: [paymentTermId], references: [id])
+  createdBy          User                @relation("ExpenseCreatedBy", fields: [createdById], references: [id])
+  updatedBy          User                @relation("ExpenseUpdatedBy", fields: [updatedById], references: [id])
+  lines              ExpenseLine[]
+  attachments        ExpenseAttachment[]
+
+  @@unique([organizationId, expenseNumber])
+  @@index([organizationId, createdAt, id])
+  @@index([organizationId, status, createdAt])
+  @@index([organizationId, paymentStatus, expenseDate])
+  @@index([organizationId, vendorId])
+  @@map("expenses")
+}
+
+model ExpenseLine {
+  id              String   @id @default(uuid()) @db.Uuid
+  organizationId  String   @map("organization_id") @db.Uuid
+  expenseId       String   @map("expense_id") @db.Uuid
+  productId       String?  @map("product_id") @db.Uuid
+  description     String   @db.VarChar(1000)
+  expenseAccount  String?  @map("expense_account") @db.VarChar(120)
+  quantity        Decimal  @default(1) @db.Decimal(19, 4)
+  unitPrice       Decimal  @map("unit_price") @db.Decimal(19, 4)
+  discountPercent Decimal  @default(0) @map("discount_percent") @db.Decimal(7, 4)
+  taxCodeId       String?  @map("tax_code_id") @db.Uuid
+  taxCode         String?  @map("tax_code") @db.VarChar(32)
+  taxRate         Decimal  @default(0) @map("tax_rate") @db.Decimal(7, 4)
+  lineSubtotal    Decimal  @map("line_subtotal") @db.Decimal(19, 4)
+  lineDiscount    Decimal  @map("line_discount") @db.Decimal(19, 4)
+  lineTax         Decimal  @map("line_tax") @db.Decimal(19, 4)
+  lineTotal       Decimal  @map("line_total") @db.Decimal(19, 4)
+  sortOrder       Int      @default(0) @map("sort_order")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  expense      Expense      @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  product      Product?     @relation(fields: [productId], references: [id], onDelete: SetNull)
+  taxCodeRef   TaxCode?     @relation(fields: [taxCodeId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, expenseId, sortOrder])
+  @@map("expense_lines")
+}
+
+model ExpenseAttachment {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  expenseId      String   @map("expense_id") @db.Uuid
+  fileName       String   @map("file_name") @db.VarChar(255)
+  storageKey     String   @map("storage_key") @db.VarChar(500)
+  mimeType       String   @map("mime_type") @db.VarChar(120)
+  sizeBytes      Int      @map("size_bytes")
+  sha256         String   @db.VarChar(64)
+  uploadedById   String   @map("uploaded_by_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  expense      Expense      @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  uploadedBy   User         @relation("ExpenseAttachmentUploadedBy", fields: [uploadedById], references: [id])
+
+  @@index([organizationId, expenseId])
+  @@map("expense_attachments")
+}
+
+model JournalEntry {
+  id             String             @id @default(uuid()) @db.Uuid
+  organizationId String             @map("organization_id") @db.Uuid
+  entryNumber    String             @map("entry_number") @db.VarChar(32)
+  entryDate      DateTime           @map("entry_date") @db.Date
+  sourceType     String             @map("source_type") @db.VarChar(64)
+  sourceId       String             @map("source_id") @db.Uuid
+  description    String?            @db.VarChar(1000)
+  currencyCode   String             @map("currency_code") @db.Char(3)
+  status         JournalEntryStatus @default(DRAFT)
+  debitTotal     Decimal            @default(0) @map("debit_total") @db.Decimal(19, 4)
+  creditTotal    Decimal            @default(0) @map("credit_total") @db.Decimal(19, 4)
+  postedAt       DateTime?          @map("posted_at") @db.Timestamptz(6)
+  createdById    String             @map("created_by_id") @db.Uuid
+  updatedById    String             @map("updated_by_id") @db.Uuid
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization  @relation(fields: [organizationId], references: [id])
+  currency     Currency      @relation(fields: [currencyCode], references: [code])
+  createdBy    User          @relation("JournalEntryCreatedBy", fields: [createdById], references: [id])
+  updatedBy    User          @relation("JournalEntryUpdatedBy", fields: [updatedById], references: [id])
+  lines        JournalLine[]
+
+  @@unique([organizationId, entryNumber])
+  @@index([organizationId, sourceType, sourceId])
+  @@index([organizationId, entryDate])
+  @@map("journal_entries")
+}
+
+model JournalLine {
+  id             String  @id @default(uuid()) @db.Uuid
+  organizationId String  @map("organization_id") @db.Uuid
+  journalEntryId String  @map("journal_entry_id") @db.Uuid
+  accountCode    String  @map("account_code") @db.VarChar(120)
+  debit          Decimal @default(0) @db.Decimal(19, 4)
+  credit         Decimal @default(0) @db.Decimal(19, 4)
+  memo           String? @db.VarChar(500)
+  sortOrder      Int     @default(0) @map("sort_order")
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  journalEntry JournalEntry @relation(fields: [journalEntryId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, journalEntryId, sortOrder])
+  @@map("journal_lines")
+}
+
+model IdempotencyRecord {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  scope          String   @db.VarChar(64)
+  key            String   @db.VarChar(128)
+  entityType     String   @map("entity_type") @db.VarChar(64)
+  entityId       String   @map("entity_id") @db.Uuid
+  requestHash    String   @map("request_hash") @db.VarChar(64)
+  response       Json
+  statusCode     Int      @map("status_code")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt      DateTime @map("expires_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@unique([organizationId, scope, key])
+  @@index([organizationId, expiresAt])
+  @@map("idempotency_records")
 }
 
 model InventoryMovement {

@@ -426,7 +426,7 @@ describe("vendor bills and payments", () => {
             purchaseOrderId: "po-1",
             currencyCode: "USD",
             total: "20.0000",
-            lines: [{ id: "bl-1", productId: "p1", quantity: "2" }],
+            lines: [{ id: "bl-1", productId: "p1", quantity: "2", unitPrice: "10" }],
           };
         },
         async findOrder() {
@@ -435,8 +435,20 @@ describe("vendor bills and payments", () => {
             status: "RECEIVED",
             currencyCode: "USD",
             amountBilled: "0",
-            lines: [{ id: "pol-1", productId: "p1", quantity: "5", billedQuantity: "0" }],
+            lines: [
+              {
+                id: "pol-1",
+                productId: "p1",
+                quantity: "5",
+                receivedQuantity: "5",
+                billedQuantity: "0",
+                unitPrice: "10",
+              },
+            ],
           };
+        },
+        async findOrganization() {
+          return { purchaseQuantityTolerancePercent: "2", purchasePriceTolerancePercent: "5" };
         },
         async approveBill(
           _organizationId: string,
@@ -466,7 +478,7 @@ describe("vendor bills and payments", () => {
             status: "DRAFT",
             purchaseOrderId: "po-1",
             total: "100.0000",
-            lines: [{ id: "bl-1", productId: "p1", quantity: "7" }],
+            lines: [{ id: "bl-1", productId: "p1", quantity: "7", unitPrice: "10" }],
           };
         },
         async findOrder() {
@@ -475,8 +487,20 @@ describe("vendor bills and payments", () => {
             status: "RECEIVED",
             currencyCode: "USD",
             amountBilled: "0",
-            lines: [{ id: "pol-1", productId: "p1", quantity: "5", billedQuantity: "0" }],
+            lines: [
+              {
+                id: "pol-1",
+                productId: "p1",
+                quantity: "5",
+                receivedQuantity: "5",
+                billedQuantity: "0",
+                unitPrice: "10",
+              },
+            ],
           };
+        },
+        async findOrganization() {
+          return { purchaseQuantityTolerancePercent: "2", purchasePriceTolerancePercent: "5" };
         },
       } as never,
       audit as never,
@@ -619,6 +643,7 @@ describe("vendor bills and payments", () => {
             purchaseOrderNumber: "PO-1",
             vendorId: "v1",
             status: "RECEIVED",
+            receipts: [{ id: "gr-1", status: "POSTED" }],
             currencyCode: "EUR",
             lines: [
               {
@@ -1064,7 +1089,7 @@ describe("purchasing repository regressions", () => {
     assert.equal(withRemaining.billUpdate?.status, "VOID");
     assert.deepEqual(withRemaining.lineUpdates, [{ billedQuantity: "3.0000" }]);
     assert.equal(withRemaining.orderUpdates[0]?.amountBilled, "30.0000");
-    assert.equal(withRemaining.orderUpdates[0]?.status, "BILLED");
+    assert.equal(withRemaining.orderUpdates[0]?.status, "PARTIALLY_BILLED");
 
     const withoutRemaining = await voidWith([]);
     assert.deepEqual(withoutRemaining.lineUpdates, [{ billedQuantity: "0.0000" }]);

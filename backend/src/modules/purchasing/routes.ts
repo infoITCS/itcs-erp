@@ -1,4 +1,5 @@
-import { Router } from "express";
+import { Router, type RequestHandler } from "express";
+import { withIdempotency, type IdempotencyService } from "../../common/idempotency";
 import { validate } from "../../common/validation/validate";
 import { authenticate } from "../../middleware/authenticate";
 import { requireAnyPermission, requirePermission } from "../../middleware/authorize";
@@ -20,16 +21,22 @@ import {
   updatePaymentSchema,
 } from "./validation";
 
-export function createPurchasingRouter(controller: PurchasingController): Router {
+export function createPurchasingRouter(
+  controller: PurchasingController,
+  idempotency?: IdempotencyService,
+): Router {
   const router = Router();
   router.use(authenticate);
+  const idempotent = (scope: string, entityType: string): RequestHandler =>
+    idempotency ? withIdempotency(idempotency, scope, entityType) : (_req, _res, next) => next();
 
   router.get("/orders", requirePermission("purchasing:read"), validate({ query: orderListQuerySchema }), controller.listOrders);
   router.get("/orders/form-options", requirePermission("purchasing:read"), controller.formOptions);
-  router.post("/orders", requirePermission("purchasing:create"), validate({ body: createOrderSchema }), controller.createOrder);
+  router.post("/orders", requirePermission("purchasing:create"), idempotent("purchasing-orders", "PURCHASE_ORDER"), validate({ body: createOrderSchema }), controller.createOrder);
   router.post(
     "/orders/from-sales-order",
     requirePermission("purchasing:create"),
+    idempotent("purchasing-orders", "PURCHASE_ORDER"),
     validate({ body: createOrderFromSalesOrderSchema }),
     controller.createOrderFromSalesOrder,
   );
@@ -68,6 +75,7 @@ export function createPurchasingRouter(controller: PurchasingController): Router
   router.post(
     "/receipts",
     requirePermission("purchasing:create"),
+    idempotent("purchasing-receipts", "GOODS_RECEIPT"),
     validate({ body: createReceiptSchema }),
     controller.createReceipt,
   );
@@ -104,7 +112,7 @@ export function createPurchasingRouter(controller: PurchasingController): Router
 
   router.get("/bills", requirePermission("purchasing:read"), validate({ query: billListQuerySchema }), controller.listBills);
   router.get("/bills/form-options", requirePermission("purchasing:read"), controller.billFormOptions);
-  router.post("/bills", requirePermission("purchasing:create"), validate({ body: createBillSchema }), controller.createBill);
+  router.post("/bills", requirePermission("purchasing:create"), idempotent("purchasing-bills", "VENDOR_BILL"), validate({ body: createBillSchema }), controller.createBill);
   router.get("/bills/:id", requirePermission("purchasing:read"), validate({ params: purchasingIdParamSchema }), controller.getBill);
   router.patch(
     "/bills/:id",
@@ -147,6 +155,7 @@ export function createPurchasingRouter(controller: PurchasingController): Router
   router.post(
     "/payments",
     requirePermission("purchasing:create"),
+    idempotent("purchasing-payments", "VENDOR_PAYMENT"),
     validate({ body: createPaymentSchema }),
     controller.createPayment,
   );

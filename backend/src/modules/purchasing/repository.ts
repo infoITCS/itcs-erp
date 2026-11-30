@@ -6,7 +6,6 @@ import { createdAtRange } from "../../common/pagination/list-query";
 import { cursorFilter, decodeCursor, toCursorPage } from "../../common/pagination/cursor";
 import { applyInventoryMovement } from "../inventory/valuation";
 import { applyVendorBillPaymentDelta } from "./money";
-import { assertPurchaseOrderTransition } from "./types";
 import type {
   OrderListQuery,
   ReceiptListQuery,
@@ -233,6 +232,7 @@ export interface BillRow {
   organizationId: string;
   billNumber: string;
   purchaseOrderId: string | null;
+  goodsReceiptId: string | null;
   vendorId: string;
   ownerUserId: string;
   status: VendorBillStatusValue;
@@ -259,6 +259,7 @@ export interface BillRow {
   updatedAt: Date;
   lines: BillLineRow[];
   purchaseOrder?: OrderRow | null;
+  goodsReceipt?: OrderSummaryRow | null;
   vendor?: VendorSummary | null;
   payments?: Array<{
     id: string;
@@ -345,6 +346,7 @@ export interface ReceiptWriteData {
 
 export interface BillWriteData {
   purchaseOrderId?: string | null;
+  goodsReceiptId?: string | null;
   vendorId: string;
   ownerUserId: string;
   billDate: string;
@@ -414,6 +416,7 @@ export interface ReceiptPostingPayload {
 export interface BillApprovalPayload {
   amountBilled: string;
   lineUpdates: Array<{ id: string; billedQuantity: string }>;
+  orderStatus: "PARTIALLY_BILLED" | "BILLED";
 }
 
 function db(client: PrismaClient | Prisma.TransactionClient): PurchasingDb {
@@ -546,6 +549,7 @@ const billListSelect = {
   organizationId: true,
   billNumber: true,
   purchaseOrderId: true,
+  goodsReceiptId: true,
   vendorId: true,
   ownerUserId: true,
   status: true,
@@ -567,6 +571,7 @@ const billListSelect = {
   updatedAt: true,
   vendor: { select: { id: true, vendorNumber: true, displayName: true, status: true } },
   purchaseOrder: { select: { id: true, purchaseOrderNumber: true, status: true } },
+  goodsReceipt: { select: receiptSummarySelect },
   _count: { select: { lines: true } },
 };
 
@@ -721,8 +726,16 @@ export class PurchasingRepository extends BaseRepository {
   async findOrganization(organizationId: string) {
     return (await db(this.db).organization.findUnique({
       where: { id: organizationId },
-      select: { baseCurrencyCode: true },
-    })) as { baseCurrencyCode: string } | null;
+      select: {
+        baseCurrencyCode: true,
+        purchaseQuantityTolerancePercent: true,
+        purchasePriceTolerancePercent: true,
+      },
+    })) as {
+      baseCurrencyCode: string;
+      purchaseQuantityTolerancePercent: DecimalLike;
+      purchasePriceTolerancePercent: DecimalLike;
+    } | null;
   }
 
   async currencyIsActive(code: string): Promise<boolean> {
@@ -955,6 +968,7 @@ export class PurchasingRepository extends BaseRepository {
             unitOfMeasure: true,
             quantity: true,
             receivedQuantity: true,
+            billedQuantity: true,
             unitPrice: true,
             sortOrder: true,
           },
@@ -968,6 +982,7 @@ export class PurchasingRepository extends BaseRepository {
           unitOfMeasure: string | null;
           quantity: DecimalLike;
           receivedQuantity: DecimalLike;
+          billedQuantity: DecimalLike;
           unitPrice: DecimalLike;
           sortOrder: number;
         }>)
@@ -981,6 +996,7 @@ export class PurchasingRepository extends BaseRepository {
       return {
         ...line,
         pendingQuantity,
+        billableQuantity: toDecimal(line.receivedQuantity).sub(toDecimal(line.billedQuantity)).toFixed(4),
         availableQuantity: toDecimal(line.quantity)
           .sub(toDecimal(line.receivedQuantity))
           .sub(toDecimal(pendingQuantity))
@@ -1561,6 +1577,7 @@ export class PurchasingRepository extends BaseRepository {
           organizationId,
           billNumber,
           purchaseOrderId: input.purchaseOrderId ?? null,
+          goodsReceiptId: input.goodsReceiptId ?? null,
           vendorId: input.vendorId,
           ownerUserId: input.ownerUserId,
           status: "DRAFT",
@@ -1647,7 +1664,9 @@ export class PurchasingRepository extends BaseRepository {
         if (!order) {
           return null;
         }
-        assertPurchaseOrderTransition(order.status, "BILLED");
+        if (!["RECEIVED", "PARTIALLY_BILLED"].includes(order.status)) {
+          throw new ValidationFailedError({ purchaseOrderId: ["Only a received purchase order can be billed"] });
+        }
         if (order.currencyCode !== bill.currencyCode) {
           throw new ValidationFailedError({ currencyCode: ["A purchase-order bill must use the order currency"] });
         }
@@ -1666,7 +1685,7 @@ export class PurchasingRepository extends BaseRepository {
         await client.purchaseOrder.update({
           where: { id: bill.purchaseOrderId },
           data: {
-            status: "BILLED",
+            status: payload.orderStatus,
             amountBilled: payload.amountBilled,
             billedAt: new Date(),
             updatedById: actorId,
@@ -1773,12 +1792,13 @@ export class PurchasingRepository extends BaseRepository {
               data: { billedQuantity: targets.get(line.id) ?? "0.0000" },
             });
           }
+          const hasBilledLines = lines.some((line) => toDecimal(targets.get(line.id) ?? "0").gt(0));
           await client.purchaseOrder.update({
             where: { id: bill.purchaseOrderId },
             data: {
               amountBilled: sumDecimal(bills.map((remaining) => remaining.total)),
-              status: bills.length > 0 ? "BILLED" : "RECEIVED",
-              ...(bills.length > 0 ? { billedAt: new Date() } : { billedAt: null }),
+              status: hasBilledLines ? "PARTIALLY_BILLED" : "RECEIVED",
+              ...(hasBilledLines ? { billedAt: new Date() } : { billedAt: null }),
               updatedById: actorId,
             },
           });

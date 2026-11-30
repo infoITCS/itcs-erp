@@ -44,6 +44,12 @@ const VendorBillDetailPage = lazy(() => import("@/features/purchasing/bills/deta
 const VendorPaymentsPage = lazy(() => import("@/features/purchasing/payments/index.tsx"));
 const VendorPaymentFormPage = lazy(() => import("@/features/purchasing/payments/form-page.tsx"));
 const VendorPaymentDetailPage = lazy(() => import("@/features/purchasing/payments/detail-page.tsx"));
+const VendorQuotesPage = lazy(() => import("@/features/vendor-quotes/index.tsx"));
+const VendorQuoteFormPage = lazy(() => import("@/features/vendor-quotes/form-page.tsx"));
+const VendorQuoteDetailPage = lazy(() => import("@/features/vendor-quotes/detail-page.tsx"));
+const ExpensesPage = lazy(() => import("@/features/expenses/index.tsx"));
+const ExpenseFormPage = lazy(() => import("@/features/expenses/form-page.tsx"));
+const ExpenseDetailPage = lazy(() => import("@/features/expenses/detail-page.tsx"));
 const StockMovementsPage = lazy(() => import("@/features/inventory/movements.tsx"));
 
 const explicitlyRoutedPaths = new Set([
@@ -51,6 +57,8 @@ const explicitlyRoutedPaths = new Set([
   "/purchasing/receipts",
   "/purchasing/bills",
   "/purchasing/payments",
+  "/vendor-quotes",
+  "/expenses",
   "/inventory/movements",
 ]);
 
@@ -624,6 +632,86 @@ export function AppRouter() {
                 <Suspense fallback={<PageLoading />}>
                   <RequirePermission permission="purchasing:read">
                     <VendorPaymentDetailPage />
+                  </RequirePermission>
+                </Suspense>
+              }
+            />
+            <Route
+              path="/vendor-quotes"
+              element={
+                <Suspense fallback={<PageLoading />}>
+                  <RequirePermission permission="vendor-quotes:read">
+                    <VendorQuotesPage />
+                  </RequirePermission>
+                </Suspense>
+              }
+            />
+            <Route
+              path="/vendor-quotes/new"
+              element={
+                <Suspense fallback={<PageLoading />}>
+                  <RequirePermission permission="vendor-quotes:create">
+                    <VendorQuoteFormPage />
+                  </RequirePermission>
+                </Suspense>
+              }
+            />
+            <Route
+              path="/vendor-quotes/:id/edit"
+              element={
+                <Suspense fallback={<PageLoading />}>
+                  <RequirePermission permission="vendor-quotes:update">
+                    <VendorQuoteFormPage />
+                  </RequirePermission>
+                </Suspense>
+              }
+            />
+            <Route
+              path="/vendor-quotes/:id"
+              element={
+                <Suspense fallback={<PageLoading />}>
+                  <RequirePermission permission="vendor-quotes:read">
+                    <VendorQuoteDetailPage />
+                  </RequirePermission>
+                </Suspense>
+              }
+            />
+            <Route
+              path="/expenses"
+              element={
+                <Suspense fallback={<PageLoading />}>
+                  <RequirePermission permission="expenses:read">
+                    <ExpensesPage />
+                  </RequirePermission>
+                </Suspense>
+              }
+            />
+            <Route
+              path="/expenses/new"
+              element={
+                <Suspense fallback={<PageLoading />}>
+                  <RequirePermission permission="expenses:create">
+                    <ExpenseFormPage />
+                  </RequirePermission>
+                </Suspense>
+              }
+            />
+            <Route
+              path="/expenses/:id/edit"
+              element={
+                <Suspense fallback={<PageLoading />}>
+                  <RequirePermission permission="expenses:update">
+                    <ExpenseFormPage />
+                  </RequirePermission>
+                </Suspense>
+              }
+            />
+            <Route
+              path="/expenses/:id"
+              element={
+                <Suspense fallback={<PageLoading />}>
+                  <RequirePermission permission="expenses:read">
+                    <ExpenseDetailPage />
                   </RequirePermission>
                 </Suspense>
               }

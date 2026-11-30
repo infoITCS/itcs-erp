@@ -1,3 +1,4 @@
+import { IdempotencyService } from "../../common/idempotency";
 import type { AppModule, ModuleDependencies } from "../module";
 import { AuditLogsRepository } from "../audit-logs/repository";
 import { AuditLogsService } from "../audit-logs/service";
@@ -15,6 +16,6 @@ export function createPurchasingModule(deps: ModuleDependencies): AppModule {
   return {
     name: "purchasing",
     basePath: "/purchasing",
-    router: createPurchasingRouter(controller),
+    router: createPurchasingRouter(controller, new IdempotencyService(deps.db)),
   };
 }

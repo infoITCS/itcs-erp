@@ -36,6 +36,7 @@ export default function GoodsReceiptsPage() {
   const queryClient = useQueryClient();
   const { filters, setFilter, clearFilters } = useFilterParams(FILTER_KEYS);
   const canCreate = useHasPermission(PURCHASING_PERMISSIONS.create);
+  const canCreateBill = useHasPermission(PURCHASING_PERMISSIONS.create);
   const canRestore = useHasPermission(PURCHASING_PERMISSIONS.restore);
   const [pageSize, setPageSize] = useState(50);
   const [cursors, setCursors] = useState<Array<string | undefined>>([undefined]);
@@ -148,7 +149,12 @@ export default function GoodsReceiptsPage() {
               </button>
             ) : null
           ) : (
-            <RowLink to={`/purchasing/receipts/${row.id}`}>View</RowLink>
+            <>
+              {canCreateBill && row.status === "POSTED" && row.purchaseOrderId ? (
+                <RowLink to={`/purchasing/bills/new?receiptId=${row.id}&orderId=${row.purchaseOrderId}`}>Create bill</RowLink>
+              ) : null}
+              <RowLink to={`/purchasing/receipts/${row.id}`}>View</RowLink>
+            </>
           )}
         </div>
       ),

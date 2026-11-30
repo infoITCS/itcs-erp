@@ -124,6 +124,7 @@ export const createReceiptSchema = z.strictObject({
 export const createBillSchema = z
   .strictObject({
     purchaseOrderId: z.uuid().optional(),
+    goodsReceiptId: z.uuid().optional(),
     vendorId: z.uuid(),
     billDate: z.iso.date().optional(),
     dueDate: z.iso.date().optional(),

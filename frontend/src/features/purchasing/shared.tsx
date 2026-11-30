@@ -35,7 +35,16 @@ export {
 };
 export type { DocumentLineInput, Page };
 
-export const PURCHASE_ORDER_MANUAL_STATUSES = ["APPROVED", "SENT", "CLOSED", "CANCELLED"] as const;
+export const PURCHASE_ORDER_MANUAL_STATUSES = [
+  "APPROVED",
+  "SENT",
+  "PARTIALLY_RECEIVED",
+  "RECEIVED",
+  "PARTIALLY_BILLED",
+  "BILLED",
+  "CLOSED",
+  "CANCELLED",
+] as const;
 export const PURCHASING_APPROVE_PERMISSION = "purchasing:approve";
 export const PURCHASING_UPDATE_PERMISSION = "purchasing:update";
 export const PURCHASING_RESTORE_PERMISSION = "purchasing:restore";

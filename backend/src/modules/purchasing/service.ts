@@ -14,11 +14,14 @@ import type {
   ProductSummary,
   PurchasingRepository,
   ReceiptPostingPayload,
+  ReceiptRow,
 } from "./repository";
 import type { DecimalLike as PurchasingDecimal } from "./repository";
 import {
   DEFAULT_EXPENSE_ACCOUNT,
   DEFAULT_LIABILITY_ACCOUNT,
+  DEFAULT_PURCHASE_PRICE_TOLERANCE_PERCENT,
+  DEFAULT_PURCHASE_QUANTITY_TOLERANCE_PERCENT,
   GOODS_RECEIPT_STATUSES,
   GOODS_RECEIPT_STATUS_LABELS,
   GOODS_RECEIPT_STATUS_TRANSITIONS,
@@ -675,14 +678,29 @@ export class PurchasingService {
   async createBill(organizationId: string, actorId: string, input: CreateBillInput, meta: RequestMeta) {
     const vendor = await this.requireVendor(organizationId, input.vendorId);
     let order: OrderRow | null = null;
+    let receipt: ReceiptRow | null = null;
     if (input.purchaseOrderId) {
       order = await this.getOrder(organizationId, input.purchaseOrderId);
       if (order.vendorId !== vendor.id) {
         throw new ValidationFailedError({ vendorId: ["The vendor does not match the purchase order"] });
       }
-      if (!["APPROVED", "SENT", "PARTIALLY_RECEIVED", "RECEIVED", "BILLED"].includes(order.status)) {
+      if (!["RECEIVED", "PARTIALLY_BILLED", "BILLED"].includes(order.status)) {
         throw new ValidationFailedError({
-          purchaseOrderId: ["Only an active purchase order can be linked to a vendor bill"],
+          purchaseOrderId: ["A vendor bill requires a received purchase order"],
+        });
+      }
+      if (input.goodsReceiptId) {
+        receipt = await this.repository.findReceipt(organizationId, input.goodsReceiptId);
+        if (!receipt || receipt.purchaseOrderId !== order.id || receipt.status !== "POSTED") {
+          throw new ValidationFailedError({
+            goodsReceiptId: ["Choose a posted receiving note linked to this purchase order"],
+          });
+        }
+      }
+      const postedReceipts = order.receipts?.filter((item) => item.status === "POSTED") ?? [];
+      if (!receipt && postedReceipts.length === 0 && decimal(order.amountReceived).lte(0)) {
+        throw new ValidationFailedError({
+          purchaseOrderId: ["Post a receiving note before creating a vendor bill"],
         });
       }
     }
@@ -698,7 +716,29 @@ export class PurchasingService {
     await this.requireCurrency(currencyCode);
 
     const lineInputs =
-      input.lines ?? order?.lines.map((line) => this.lineToInput(line)) ?? [];
+      input.lines ??
+      (receipt
+        ? receipt.lines.map((line) => ({
+            productId: line.productId ?? "",
+            productCode: line.productCode ?? undefined,
+            productName: line.productName,
+            description: line.description ?? undefined,
+            unitOfMeasure: line.unitOfMeasure ?? undefined,
+            quantity: line.receivedQuantity.toString(),
+            unitPrice: line.unitCost.toString(),
+            discountPercent: "0",
+            taxRate: "0",
+            expenseAccount: undefined,
+          }))
+        : (order?.lines ?? [])
+            .map((line) => {
+              const billable = decimal(line.receivedQuantity).sub(decimal(line.billedQuantity));
+              return {
+                ...this.lineToInput(line),
+                quantity: billable.lt(0) ? "0" : billable.toFixed(4),
+              };
+            })
+            .filter((line) => decimal(line.quantity).gt(0)));
     if (lineInputs.length === 0) {
       throw new ValidationFailedError({ lines: ["Provide at least one bill line"] });
     }
@@ -708,6 +748,7 @@ export class PurchasingService {
 
     const bill = await this.repository.createBill(organizationId, actorId, {
       purchaseOrderId: order?.id ?? null,
+      goodsReceiptId: receipt?.id ?? null,
       vendorId: vendor.id,
       ownerUserId: actorId,
       billDate,
@@ -736,6 +777,7 @@ export class PurchasingService {
       billNumber: bill.billNumber,
       vendorId: bill.vendorId,
       purchaseOrderId: bill.purchaseOrderId,
+      goodsReceiptId: bill.goodsReceiptId,
       status: bill.status,
       total: bill.total.toString(),
     });
@@ -819,20 +861,37 @@ export class PurchasingService {
     let payload: BillApprovalPayload = {
       amountBilled: "0.0000",
       lineUpdates: [],
+      orderStatus: "BILLED",
     };
     if (bill.purchaseOrderId) {
       const order = await this.getOrder(organizationId, bill.purchaseOrderId);
-      if (["DRAFT", "CANCELLED", "CLOSED"].includes(order.status)) {
-        throw new ValidationFailedError({ purchaseOrderId: ["This purchase order cannot be billed"] });
+      if (!["RECEIVED", "PARTIALLY_BILLED"].includes(order.status)) {
+        throw new ValidationFailedError({
+          purchaseOrderId: ["Only a received purchase order can be approved for billing"],
+        });
       }
-      assertPurchaseOrderTransition(order.status, "BILLED");
       if (order.currencyCode && order.currencyCode !== bill.currencyCode) {
         throw new ValidationFailedError({ currencyCode: ["A purchase-order bill must use the order currency"] });
       }
+      const { quantityTolerance, priceTolerance } = await this.matchingTolerances(organizationId);
+      const orderLinesByProduct = new Map(
+        order.lines.filter((line) => line.productId).map((line) => [line.productId as string, line]),
+      );
       const requested = new Map<string, Prisma.Decimal>();
       for (const line of bill.lines) {
         if (!line.productId) {
           throw new ValidationFailedError({ lines: ["Every bill line must reference a product"] });
+        }
+        const orderLine = orderLinesByProduct.get(line.productId);
+        if (!orderLine) {
+          throw new ValidationFailedError({ lines: ["Every bill line must match a purchase order line"] });
+        }
+        const expectedPrice = decimal(orderLine.unitPrice);
+        const billedPrice = decimal(line.unitPrice);
+        if (expectedPrice.gt(0) && billedPrice.sub(expectedPrice).abs().gt(expectedPrice.mul(priceTolerance))) {
+          throw new ValidationFailedError({
+            lines: [`A bill price exceeds the purchase order price tolerance of ${(priceTolerance.toNumber() * 100).toFixed(2)}%`],
+          });
         }
         requested.set(
           line.productId,
@@ -845,15 +904,26 @@ export class PurchasingService {
         if (!orderLine.productId) {
           continue;
         }
-        const remainingRequest = requested.get(orderLine.productId) ?? new Prisma.Decimal(0);
+        let remainingRequest = requested.get(orderLine.productId) ?? new Prisma.Decimal(0);
         if (remainingRequest.lte(0)) {
           continue;
         }
-        const unbilled = decimal(orderLine.quantity).sub(decimal(orderLine.billedQuantity));
-        const applied = unbilled.gt(remainingRequest) ? remainingRequest : unbilled;
-        if (applied.gt(0)) {
-          lineUpdates.push({ id: orderLine.id, billedQuantity: applied.toFixed(4) });
-          requested.set(orderLine.productId, remainingRequest.sub(applied));
+        const received = decimal(orderLine.receivedQuantity).gt(decimal(orderLine.quantity))
+          ? decimal(orderLine.quantity)
+          : decimal(orderLine.receivedQuantity);
+        const billed = decimal(orderLine.billedQuantity);
+        const capacity = received.gt(billed) ? received.sub(billed) : new Prisma.Decimal(0);
+        if (remainingRequest.gt(capacity)) {
+          if (remainingRequest.gt(capacity.mul(new Prisma.Decimal(1).add(quantityTolerance)))) {
+            throw new ValidationFailedError({
+              lines: ["The billed quantities exceed the received quantities on the purchase order"],
+            });
+          }
+          remainingRequest = capacity;
+        }
+        if (remainingRequest.gt(0)) {
+          lineUpdates.push({ id: orderLine.id, billedQuantity: remainingRequest.toFixed(4) });
+          requested.set(orderLine.productId, new Prisma.Decimal(0));
         }
       }
       const unmatched = [...requested.values()].some((value) => value.gt(0));
@@ -862,9 +932,27 @@ export class PurchasingService {
           lines: ["The billed quantities exceed the remaining quantities on the purchase order"],
         });
       }
+
+      const appliedByLine = new Map(lineUpdates.map((line) => [line.id, decimal(line.billedQuantity)]));
+      let hasRemaining = false;
+      for (const orderLine of order.lines) {
+        const billed = decimal(orderLine.billedQuantity).add(appliedByLine.get(orderLine.id) ?? new Prisma.Decimal(0));
+        const remaining = decimal(orderLine.quantity).sub(billed);
+        if (remaining.lte(0)) {
+          continue;
+        }
+        const closeTolerance = decimal(orderLine.quantity).mul(quantityTolerance);
+        if (remaining.lte(closeTolerance)) {
+          lineUpdates.push({ id: orderLine.id, billedQuantity: remaining.toFixed(4) });
+        } else {
+          hasRemaining = true;
+        }
+      }
+
       payload = {
         amountBilled: decimal(order.amountBilled).add(decimal(bill.total)).toFixed(4),
         lineUpdates,
+        orderStatus: hasRemaining ? "PARTIALLY_BILLED" : "BILLED",
       };
     }
 
@@ -1222,6 +1310,20 @@ export class PurchasingService {
       taxCodeId: line.taxCodeId ?? undefined,
       taxRate: line.taxRate.toString(),
       expenseAccount: undefined,
+    };
+  }
+
+  private async matchingTolerances(organizationId: string) {
+    const organization = await this.repository.findOrganization(organizationId);
+    const quantityPercent = organization
+      ? decimal(organization.purchaseQuantityTolerancePercent)
+      : new Prisma.Decimal(DEFAULT_PURCHASE_QUANTITY_TOLERANCE_PERCENT);
+    const pricePercent = organization
+      ? decimal(organization.purchasePriceTolerancePercent)
+      : new Prisma.Decimal(DEFAULT_PURCHASE_PRICE_TOLERANCE_PERCENT);
+    return {
+      quantityTolerance: quantityPercent.div(100),
+      priceTolerance: pricePercent.div(100),
     };
   }
 

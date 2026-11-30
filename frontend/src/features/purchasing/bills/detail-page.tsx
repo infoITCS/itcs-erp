@@ -196,6 +196,11 @@ export default function VendorBillDetailPage() {
             )}
           </div>
         </div>
+        {row.purchaseOrder?.status === "PARTIALLY_BILLED" ? (
+          <p className="mt-3 rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900">
+            The linked purchase order is partially billed. Remaining quantities can be billed against posted receipts.
+          </p>
+        ) : null}
         {actionError ? (
           <p role="alert" className="mt-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
             {actionError}
@@ -280,6 +285,11 @@ export default function VendorBillDetailPage() {
               <Detail label="Bill number" value={docNumber(row)} />
               <Detail label="Vendor" value={row.vendor?.displayName ?? row.vendor?.name ?? null} />
               <Detail label="Purchase order" value={row.purchaseOrder ? docNumber(row.purchaseOrder) : "Standalone"} />
+              <Detail
+                label="Purchase order status"
+                value={row.purchaseOrder?.status ? statusLabel(row.purchaseOrder.status) : null}
+              />
+              <Detail label="Goods receipt" value={row.goodsReceiptId ? row.goodsReceiptId.slice(0, 8) : null} />
               <Detail label="Status" value={statusLabel(row.status)} />
               <Detail label="Currency" value={row.currencyCode} />
               <Detail label="Payment term" value={row.paymentTerm ? `${row.paymentTerm.name} (${row.paymentTerm.dueDays} days)` : null} />
@@ -290,11 +300,18 @@ export default function VendorBillDetailPage() {
               <Detail label="Voided" value={formatDate(row.voidedAt)} />
               <Detail label="Created" value={formatDate(row.createdAt)} />
             </dl>
-            {row.purchaseOrderId ? (
-              <Link className="mt-4 inline-flex text-sm font-medium text-brand-800 hover:underline" to={`/purchasing/orders/${row.purchaseOrderId}`}>
-                View purchase order
-              </Link>
-            ) : null}
+            <div className="mt-4 flex flex-wrap gap-4">
+              {row.purchaseOrderId ? (
+                <Link className="text-sm font-medium text-brand-800 hover:underline" to={`/purchasing/orders/${row.purchaseOrderId}`}>
+                  View purchase order
+                </Link>
+              ) : null}
+              {row.goodsReceiptId ? (
+                <Link className="text-sm font-medium text-brand-800 hover:underline" to={`/purchasing/receipts/${row.goodsReceiptId}`}>
+                  View goods receipt
+                </Link>
+              ) : null}
+            </div>
           </Panel>
         </div>
       </div>
