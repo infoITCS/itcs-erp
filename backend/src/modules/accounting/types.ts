@@ -1,1 +1,242 @@
 export const ACCOUNTING_MODULE = "accounting" as const;
+
+export const ACCOUNT_TYPES = ["ASSET", "LIABILITY", "EQUITY", "REVENUE", "EXPENSE"] as const;
+export type AccountTypeValue = (typeof ACCOUNT_TYPES)[number];
+
+export const NORMAL_BALANCES = ["DEBIT", "CREDIT"] as const;
+export type NormalBalanceValue = (typeof NORMAL_BALANCES)[number];
+
+export const DOCUMENT_STATUSES = ["DRAFT", "POSTED"] as const;
+export type DocumentStatusValue = (typeof DOCUMENT_STATUSES)[number];
+
+export const BANK_TRANSACTION_DIRECTIONS = ["DEBIT", "CREDIT"] as const;
+export type BankTransactionDirectionValue = (typeof BANK_TRANSACTION_DIRECTIONS)[number];
+
+export const BANK_TRANSACTION_STATUSES = ["PENDING", "RECONCILED"] as const;
+export type BankTransactionStatusValue = (typeof BANK_TRANSACTION_STATUSES)[number];
+
+export const RECEIPT_METHODS = ["CASH", "BANK_TRANSFER", "CHEQUE", "CARD", "ONLINE", "OTHER"] as const;
+export type ReceiptMethodValue = (typeof RECEIPT_METHODS)[number];
+
+export const JOURNAL_SOURCE_TYPES = [
+  "MANUAL_JOURNAL",
+  "BANK_DEPOSIT",
+  "BANK_TRANSFER",
+  "ACCOUNTING_RECEIPT",
+] as const;
+
+export const ACCOUNT_TYPE_LABELS: Record<AccountTypeValue, string> = {
+  ASSET: "Asset",
+  LIABILITY: "Liability",
+  EQUITY: "Equity",
+  REVENUE: "Revenue",
+  EXPENSE: "Expense",
+};
+
+export const RECEIPT_METHOD_LABELS: Record<ReceiptMethodValue, string> = {
+  CASH: "Cash",
+  BANK_TRANSFER: "Bank transfer",
+  CHEQUE: "Cheque",
+  CARD: "Card",
+  ONLINE: "Online",
+  OTHER: "Other",
+};
+
+export function statusOptions(values: readonly string[], labels?: Record<string, string>) {
+  return values.map((value) => ({ value, label: labels?.[value] ?? labelize(value) }));
+}
+
+export function labelize(value: string): string {
+  return value
+    .split("_")
+    .map((part) => part.charAt(0) + part.slice(1).toLowerCase())
+    .join(" ");
+}
+
+export interface AccountView {
+  id: string;
+  code: string;
+  name: string;
+  accountType: AccountTypeValue;
+  normalBalance: NormalBalanceValue;
+  parentId: string | null;
+  parentName: string | null;
+  description: string | null;
+  currencyCode: string;
+  isBank: boolean;
+  isCash: boolean;
+  isActive: boolean;
+  isSystem: boolean;
+  deletedAt: string | null;
+  balance: string;
+  createdAt: string;
+}
+
+export interface BankAccountView {
+  id: string;
+  glAccountId: string;
+  glAccountCode: string;
+  name: string;
+  bankName: string;
+  accountNumber: string;
+  iban: string | null;
+  branch: string | null;
+  currencyCode: string;
+  openingBalance: string;
+  balance: string;
+  isActive: boolean;
+  deletedAt: string | null;
+  createdAt: string;
+}
+
+export interface JournalLineView {
+  id: string;
+  accountCode: string;
+  accountName: string | null;
+  debit: string;
+  credit: string;
+  memo: string | null;
+  sortOrder: number;
+}
+
+export interface JournalView {
+  id: string;
+  entryNumber: string;
+  entryDate: string;
+  sourceType: string;
+  sourceId: string;
+  description: string | null;
+  currencyCode: string;
+  status: DocumentStatusValue;
+  debitTotal: string;
+  creditTotal: string;
+  postedAt: string | null;
+  createdAt: string;
+  lines: JournalLineView[];
+}
+
+export interface BankTransactionView {
+  id: string;
+  bankAccountId: string;
+  bankAccountName: string;
+  journalEntryId: string | null;
+  journalNumber: string | null;
+  transactionDate: string;
+  description: string;
+  reference: string | null;
+  direction: BankTransactionDirectionValue;
+  amount: string;
+  balanceAfter: string;
+  category: string | null;
+  status: BankTransactionStatusValue;
+  sourceType: string;
+  sourceId: string;
+  createdAt: string;
+}
+
+export interface DepositView {
+  id: string;
+  depositNumber: string;
+  bankAccountId: string;
+  bankAccountName: string;
+  accountId: string;
+  accountCode: string;
+  accountName: string;
+  journalEntryId: string | null;
+  journalNumber: string | null;
+  depositDate: string;
+  payerName: string | null;
+  amount: string;
+  currencyCode: string;
+  reference: string | null;
+  notes: string | null;
+  status: DocumentStatusValue;
+  postedAt: string | null;
+  deletedAt: string | null;
+  createdAt: string;
+}
+
+export interface TransferView {
+  id: string;
+  transferNumber: string;
+  fromBankAccountId: string;
+  fromBankAccountName: string;
+  fromAccountCode: string;
+  toBankAccountId: string;
+  toBankAccountName: string;
+  toAccountCode: string;
+  journalEntryId: string | null;
+  journalNumber: string | null;
+  transferDate: string;
+  amount: string;
+  currencyCode: string;
+  reference: string | null;
+  notes: string | null;
+  status: DocumentStatusValue;
+  postedAt: string | null;
+  deletedAt: string | null;
+  createdAt: string;
+}
+
+export interface ReceiptView {
+  id: string;
+  receiptNumber: string;
+  accountId: string;
+  accountCode: string;
+  accountName: string;
+  bankAccountId: string | null;
+  bankAccountName: string | null;
+  journalEntryId: string | null;
+  journalNumber: string | null;
+  receiptDate: string;
+  payerName: string;
+  method: ReceiptMethodValue;
+  amount: string;
+  currencyCode: string;
+  reference: string | null;
+  notes: string | null;
+  status: DocumentStatusValue;
+  postedAt: string | null;
+  deletedAt: string | null;
+  createdAt: string;
+}
+
+export interface AccountBalanceView {
+  code: string;
+  name: string;
+  accountType: AccountTypeValue;
+  normalBalance: NormalBalanceValue;
+  isCash: boolean;
+  debit: string;
+  credit: string;
+  balance: string;
+}
+
+export interface DashboardSummary {
+  generatedAt: string;
+  currencyCode: string;
+  totals: {
+    bankBalance: string;
+    cashBalance: string;
+    postedJournals: number;
+    pendingTransactions: number;
+    depositsThisMonth: string;
+    receiptsThisMonth: string;
+    transfersThisMonth: string;
+  };
+  accountBalances: AccountBalanceView[];
+  monthly: Array<{ month: string; debits: string; credits: string }>;
+  recentActivity: BankTransactionView[];
+  bankAccounts: BankAccountView[];
+}
+
+export interface FormOptions {
+  accounts: Array<{ id: string; code: string; name: string; accountType: AccountTypeValue; isBank: boolean; isCash: boolean }>;
+  bankAccounts: Array<{ id: string; name: string; accountNumber: string; currencyCode: string; glAccountCode: string }>;
+  currencies: string[];
+  accountTypes: Array<{ value: AccountTypeValue; label: string }>;
+  normalBalances: Array<{ value: NormalBalanceValue; label: string }>;
+  statuses: Array<{ value: DocumentStatusValue; label: string }>;
+  transactionStatuses: Array<{ value: BankTransactionStatusValue; label: string }>;
+  receiptMethods: Array<{ value: ReceiptMethodValue; label: string }>;
+}

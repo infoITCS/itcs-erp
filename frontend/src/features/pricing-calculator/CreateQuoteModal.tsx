@@ -365,6 +365,21 @@ export function CreateQuoteModal({
                 <span>Forex USD Rate:</span>
                 <span className="font-semibold">PKR {settings.forexUsdRate}</span>
               </div>
+              <div className="flex justify-between">
+                <span>PG Type:</span>
+                <span className="font-semibold">
+                  {settings.pgType}
+                  {settings.pgType === "Bank Guarantee / LG"
+                    ? ` (${(settings.pgServiceFeeRate * 100).toFixed(1)}% Fee)`
+                    : " (0% Fee)"}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span>PG Term / Basis:</span>
+                <span className="font-semibold">
+                  {settings.pgTermYears}y · {settings.pgBasis === "Fixed amount" ? `Fixed PKR ${settings.fixedPG}` : `${(settings.pgPercentage * 100).toFixed(1)}%`}
+                </span>
+              </div>
             </div>
           </div>
 

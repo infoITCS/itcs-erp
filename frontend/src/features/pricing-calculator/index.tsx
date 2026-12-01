@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { Button } from "@/components/ui/Button.tsx";
-import { CalculatorSettingsDrawer } from "./CalculatorSettingsDrawer.tsx";
+import { CalculatorSettingsDrawer, type SettingsTab } from "./CalculatorSettingsDrawer.tsx";
 import { CreateQuoteModal } from "./CreateQuoteModal.tsx";
 import { KiborRatesModal } from "./KiborRatesModal.tsx";
 import {
@@ -16,15 +16,22 @@ import type {
   CalculatorSettings,
   CostBasis,
   LineItem,
+  PgType,
 } from "./types.ts";
 
 export default function PricingCalculatorPage() {
   const [settings, setSettings] = useState<CalculatorSettings>(DEFAULT_SETTINGS);
   const [items, setItems] = useState<LineItem[]>(SAMPLE_LINE_ITEMS);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>("margin");
   const [isKiborOpen, setIsKiborOpen] = useState(false);
   const [isCreateQuoteOpen, setIsCreateQuoteOpen] = useState(false);
   const [copiedQuote, setCopiedQuote] = useState(false);
+
+  const openSettingsOnTab = (tab: SettingsTab) => {
+    setSettingsTab(tab);
+    setIsSettingsOpen(true);
+  };
 
   // Core calculation pipeline
   const { calculatedItems, summary } = useMemo(() => {
@@ -146,6 +153,7 @@ Overall Total (Excl. GST): PKR ${summary.overallTotalExclGstPkr.toLocaleString("
 Total Sales Tax (GST): PKR ${summary.totalGstPkr.toLocaleString("en-PK", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
 Total Withholding Tax (WHT): PKR ${summary.totalWhtPkr.toFixed(2)}
 Net Projected Profit: PKR ${summary.netProfitPkr.toLocaleString("en-PK", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (${summary.profitMarginPercent.toFixed(1)}% ROI)
+PG Type: ${settings.pgType} | Effective PG: PKR ${summary.effectivePG.toFixed(2)} | PG Bank Fee: PKR ${summary.pgBankFeePkr.toFixed(2)} | Total PG Cost: PKR ${summary.totalPgCostPkr.toFixed(2)}
 Target Margin: ${(settings.profitMargin * 100).toFixed(1)}% | Risk-Free Benchmark: ${(settings.riskFreeRate * 100).toFixed(2)}%
 Bank USD Rate: PKR ${settings.bankUsdRate} | Forex Open Market: PKR ${settings.forexUsdRate} | Credit Card USD: PKR ${summary.creditCardUsdRate.toFixed(2)}
 Financing Period: ${Math.max(0, settings.customerPaymentTerm - settings.vendorPaymentTerm)} Month(s)`;
@@ -184,7 +192,19 @@ Financing Period: ${Math.max(0, settings.customerPaymentTerm - settings.vendorPa
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => openSettingsOnTab("guarantees")}
+            className="flex items-center gap-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition border border-slate-200"
+          >
+            <span>PG Type:</span>
+            <span className="font-mono font-bold text-slate-900">
+              {settings.pgType === "Bank Guarantee / LG"
+                ? `BG / LG (${(settings.pgServiceFeeRate * 100).toFixed(0)}% Fee)`
+                : "PO / CDR (0% Fee)"}
+            </span>
+          </button>
           <button
             type="button"
             onClick={() => setIsKiborOpen(true)}
@@ -196,9 +216,13 @@ Financing Period: ${Math.max(0, settings.customerPaymentTerm - settings.vendorPa
             </svg>
             KIBOR: <span className="font-mono text-slate-900 font-bold">{(settings.riskFreeRate * 100).toFixed(2)}%</span>
           </button>
-          <span className="text-[11px] text-slate-500">
+          <button
+            type="button"
+            onClick={() => openSettingsOnTab("margin")}
+            className="text-[11px] text-slate-500 hover:text-slate-800 transition"
+          >
             Terms: <strong className="text-slate-700">{settings.vendorPaymentTerm}v / {settings.customerPaymentTerm}c Mo.</strong>
-          </span>
+          </button>
         </div>
       </div>
 
@@ -499,8 +523,8 @@ Financing Period: ${Math.max(0, settings.customerPaymentTerm - settings.vendorPa
             {/* Financing Gap Micro-Bar */}
             <div className="mt-3 space-y-1">
               <div className="flex items-center justify-between text-[10px] font-semibold text-slate-500">
-                <span>Gap: {Math.max(0, settings.customerPaymentTerm - settings.vendorPaymentTerm)} Mo.</span>
-                <span className="font-mono text-slate-700">KIBOR: {(settings.riskFreeRate * 100).toFixed(2)}%</span>
+                <span>PG: {settings.pgType === "Bank Guarantee / LG" ? "BG/LG (1% Fee)" : "PO/CDR (0%)"}</span>
+                <span className="font-mono text-slate-700">Bank Fee: PKR {summary.pgBankFeePkr.toFixed(2)}</span>
               </div>
               <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
                 <div
@@ -603,14 +627,31 @@ Financing Period: ${Math.max(0, settings.customerPaymentTerm - settings.vendorPa
 
       {/* ── HIGH-DENSITY COMMERCIAL PRICING TABLE ── */}
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className="border-b border-slate-200 bg-slate-50/80 px-6 py-4 flex items-center justify-between">
+        <div className="border-b border-slate-200 bg-slate-50/80 px-6 py-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-bold text-slate-900">Commercial Line Items & Comprehensive Tax Stack</h2>
             <p className="text-[11px] text-slate-500">
               Enter unit costs, cost basis, withholding tax types, and provincial GST regimes. Real-time joint solver recalculation.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-xs shadow-sm">
+              <span className="font-bold text-slate-600">PG Type:</span>
+              <select
+                value={settings.pgType}
+                onChange={(e) =>
+                  setSettings((prev) => ({
+                    ...prev,
+                    pgType: e.target.value as PgType,
+                  }))
+                }
+                aria-label="PG Type"
+                className="bg-transparent font-bold text-slate-900 focus:outline-none cursor-pointer"
+              >
+                <option value="PO / CDR">PO / CDR (0% Fee)</option>
+                <option value="Bank Guarantee / LG">Bank Guarantee / LG (1% Fee)</option>
+              </select>
+            </div>
             <span className="rounded-full bg-slate-200 px-3 py-1 text-xs font-bold text-slate-800">
               {calculatedItems.length} Total / {activeItemsCount} Active
             </span>
@@ -628,7 +669,7 @@ Financing Period: ${Math.max(0, settings.customerPaymentTerm - settings.vendorPa
                 <th colSpan={3} className="px-3 py-2 border-r border-slate-200">
                   2. Tax Architecture & Withholding
                 </th>
-                <th colSpan={5} className="px-3 py-2 border-r border-slate-200">
+                <th colSpan={7} className="px-3 py-2 border-r border-slate-200">
                   3. Pricing & Financing Stack (Per Unit)
                 </th>
                 <th colSpan={3} className="px-3 py-2 border-r border-slate-200 text-slate-700">
@@ -649,7 +690,11 @@ Financing Period: ${Math.max(0, settings.customerPaymentTerm - settings.vendorPa
                 <th className="px-3 py-2.5 text-right min-w-[105px] font-mono">w/ Profit</th>
                 <th className="px-3 py-2.5 text-right min-w-[105px] font-mono">Incl WHT</th>
                 <th className="px-3 py-2.5 text-right min-w-[105px] font-mono">Incl GST</th>
-                <th className="px-3 py-2.5 text-right min-w-[95px] font-mono border-r border-slate-200">Capital</th>
+                <th className="px-3 py-2.5 text-right min-w-[95px] font-mono">Capital</th>
+                <th className="px-3 py-2.5 text-right min-w-[95px] font-mono" title="Performance Guarantee cost (Capital + 1% LG service fee)">
+                  PG Cost
+                </th>
+                <th className="px-3 py-2.5 text-right min-w-[95px] font-mono border-r border-slate-200">EM Cost</th>
                 <th className="px-3 py-2.5 text-right min-w-[130px] font-extrabold text-slate-950 font-mono">
                   Unit Price (Incl Tax)
                 </th>
@@ -663,7 +708,7 @@ Financing Period: ${Math.max(0, settings.customerPaymentTerm - settings.vendorPa
             <tbody className="divide-y divide-slate-100">
               {calculatedItems.length === 0 ? (
                 <tr>
-                  <td colSpan={17} className="py-12 text-center text-slate-500">
+                  <td colSpan={19} className="py-12 text-center text-slate-500">
                     <p className="text-sm font-semibold">No items entered in this quotation.</p>
                     <p className="mt-1 text-xs">Click "+ Add Line Item" or "Reset to Sample Template" to start.</p>
                   </td>
@@ -816,8 +861,21 @@ Financing Period: ${Math.max(0, settings.customerPaymentTerm - settings.vendorPa
                     </td>
 
                     {/* Capital Cost */}
-                    <td className="px-3 py-2.5 text-right font-mono text-slate-500 border-r border-slate-200">
+                    <td className="px-3 py-2.5 text-right font-mono text-slate-500">
                       {item.unitCostOfCapital.toFixed(2)}
+                    </td>
+
+                    {/* PG Cost */}
+                    <td
+                      className="px-3 py-2.5 text-right font-mono text-slate-500"
+                      title={`PG Capital: PKR ${item.unitCostOfPGCapital.toFixed(2)} + Bank Fee: PKR ${item.unitCostOfPGBankFee.toFixed(2)}`}
+                    >
+                      {item.unitCostOfPG.toFixed(2)}
+                    </td>
+
+                    {/* EM Cost */}
+                    <td className="px-3 py-2.5 text-right font-mono text-slate-500 border-r border-slate-200">
+                      {item.unitCostOfEM.toFixed(2)}
                     </td>
 
                     {/* Unit Selling Price Incl Taxes (Final Price) */}
@@ -881,8 +939,14 @@ Financing Period: ${Math.max(0, settings.customerPaymentTerm - settings.vendorPa
                   {calculatedItems.reduce((acc, it) => acc + it.qty, 0)}
                 </td>
                 <td colSpan={3} />
-                <td className="px-3 py-3 text-right font-mono text-slate-600 border-r border-slate-200">
+                <td className="px-3 py-3 text-right font-mono text-slate-600">
                   PKR {summary.totalCostOfCapitalPkr.toFixed(2)}
+                </td>
+                <td className="px-3 py-3 text-right font-mono text-slate-600">
+                  PKR {summary.totalPgCostPkr.toFixed(2)}
+                </td>
+                <td className="px-3 py-3 text-right font-mono text-slate-600 border-r border-slate-200">
+                  PKR {summary.totalEmCostPkr.toFixed(2)}
                 </td>
                 <td className="px-3 py-3 text-right font-mono text-slate-700">
                   Total Excl GST:
@@ -912,6 +976,7 @@ Financing Period: ${Math.max(0, settings.customerPaymentTerm - settings.vendorPa
           setIsKiborOpen(true);
         }}
         summary={summary}
+        initialTab={settingsTab}
       />
 
       <KiborRatesModal

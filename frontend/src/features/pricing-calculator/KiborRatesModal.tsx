@@ -59,36 +59,58 @@ export function KiborRatesModal({
                 <th className="px-3.5 py-2.5 text-left font-semibold">Tenor</th>
                 <th className="px-3.5 py-2.5 text-right font-semibold">Bid Rate (%)</th>
                 <th className="px-3.5 py-2.5 text-right font-semibold">Offer Rate (%)</th>
-                <th className="px-3.5 py-2.5 text-center font-semibold">Action</th>
+                <th className="px-3.5 py-2.5 text-right font-semibold">ITCS Formula (%)</th>
+                <th className="px-3.5 py-2.5 text-center font-semibold">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {KIBOR_RATES.map((k: KiborRate) => {
-                const isSelected = Math.abs(currentRate - k.offer / 100) < 0.0001;
+                const itcsFormulaRate = ((k.bid - 2) / 1.15) / 100;
+                const isOfferSelected = Math.abs(currentRate - k.offer / 100) < 0.0005;
+                const isFormulaSelected = Math.abs(currentRate - itcsFormulaRate) < 0.0005;
                 return (
                   <tr key={k.tenor} className="hover:bg-slate-50/70 transition">
                     <td className="px-3.5 py-2.5 font-medium text-slate-900">{k.tenor}</td>
                     <td className="px-3.5 py-2.5 text-right font-mono text-slate-600">
                       {k.bid.toFixed(2)}%
                     </td>
-                    <td className="px-3.5 py-2.5 text-right font-mono font-semibold text-brand-700">
+                    <td className="px-3.5 py-2.5 text-right font-mono font-semibold text-slate-800">
                       {k.offer.toFixed(2)}%
                     </td>
+                    <td className="px-3.5 py-2.5 text-right font-mono font-semibold text-emerald-700">
+                      {(itcsFormulaRate * 100).toFixed(2)}%
+                    </td>
                     <td className="px-3.5 py-2.5 text-center">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onSelectRate(k.offer / 100, k.tenor);
-                          onClose();
-                        }}
-                        className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
-                          isSelected
-                            ? "bg-brand-600 text-white"
-                            : "bg-slate-100 text-slate-700 hover:bg-brand-50 hover:text-brand-700"
-                        }`}
-                      >
-                        {isSelected ? "Active" : "Use Offer"}
-                      </button>
+                      <div className="flex items-center justify-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onSelectRate(parseFloat(itcsFormulaRate.toFixed(4)), k.tenor);
+                            onClose();
+                          }}
+                          className={`rounded-lg px-2 py-1 text-[11px] font-semibold transition ${
+                            isFormulaSelected
+                              ? "bg-slate-900 text-white"
+                              : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                          }`}
+                        >
+                          {isFormulaSelected ? "Formula Active" : "Use Formula"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onSelectRate(k.offer / 100, k.tenor);
+                            onClose();
+                          }}
+                          className={`rounded-lg px-2 py-1 text-[11px] font-semibold transition ${
+                            isOfferSelected
+                              ? "bg-slate-900 text-white"
+                              : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                          }`}
+                        >
+                          {isOfferSelected ? "Offer Active" : "Use Offer"}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );

@@ -179,6 +179,60 @@ async function main(): Promise<void> {
     });
   }
 
+  const defaultAccounts = [
+    { code: "10000", name: "Cash on Hand", accountType: "ASSET" as const, normalBalance: "DEBIT" as const, isCash: true },
+    { code: "10100", name: "Bank - Operating Account", accountType: "ASSET" as const, normalBalance: "DEBIT" as const, isBank: true },
+    { code: "11000", name: "Accounts Receivable", accountType: "ASSET" as const, normalBalance: "DEBIT" as const },
+    { code: "15000", name: "Inventory - Products", accountType: "ASSET" as const, normalBalance: "DEBIT" as const },
+    { code: "20100", name: "Accounts Payable", accountType: "LIABILITY" as const, normalBalance: "CREDIT" as const },
+    { code: "21000", name: "Credit Card Payable", accountType: "LIABILITY" as const, normalBalance: "CREDIT" as const },
+    { code: "30000", name: "Owner's Equity", accountType: "EQUITY" as const, normalBalance: "CREDIT" as const },
+    { code: "40000", name: "Sales Revenue", accountType: "REVENUE" as const, normalBalance: "CREDIT" as const },
+    { code: "40100", name: "Service Revenue", accountType: "REVENUE" as const, normalBalance: "CREDIT" as const },
+    { code: "50000", name: "Cost of Goods Sold", accountType: "EXPENSE" as const, normalBalance: "DEBIT" as const },
+    { code: "50100", name: "Inventory Expense", accountType: "EXPENSE" as const, normalBalance: "DEBIT" as const },
+    { code: "60000", name: "Operating Expenses", accountType: "EXPENSE" as const, normalBalance: "DEBIT" as const },
+  ];
+
+  let operatingBankAccountId: string | undefined;
+  for (const account of defaultAccounts) {
+    const { isBank = false, isCash = false, ...fields } = account;
+    const saved = await prisma.accountingAccount.upsert({
+      where: { organizationId_code: { organizationId: organization.id, code: account.code } },
+      update: { name: fields.name, accountType: fields.accountType, normalBalance: fields.normalBalance, isActive: true, isSystem: true },
+      create: {
+        organizationId: organization.id,
+        ...fields,
+        currencyCode: organization.baseCurrencyCode,
+        isBank,
+        isCash,
+        isSystem: true,
+        createdById: admin.id,
+        updatedById: admin.id,
+      },
+    });
+    if (account.code === "10100") {
+      operatingBankAccountId = saved.id;
+    }
+  }
+
+  if (operatingBankAccountId) {
+    await prisma.bankAccount.upsert({
+      where: { organizationId_accountNumber: { organizationId: organization.id, accountNumber: "•••• 0001" } },
+      update: { name: "Operating Bank Account", isActive: true },
+      create: {
+        organizationId: organization.id,
+        glAccountId: operatingBankAccountId,
+        name: "Operating Bank Account",
+        bankName: "Default Bank",
+        accountNumber: "•••• 0001",
+        currencyCode: organization.baseCurrencyCode,
+        createdById: admin.id,
+        updatedById: admin.id,
+      },
+    });
+  }
+
   const defaultUoms = [
     { code: "EACH", name: "Each" },
     { code: "HOUR", name: "Hour" },

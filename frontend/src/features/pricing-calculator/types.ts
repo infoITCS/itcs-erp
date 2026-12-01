@@ -1,5 +1,7 @@
 export type CostBasis = "PKR" | "USD - Bank" | "USD - Credit card";
 
+export type PgType = "PO / CDR" | "Bank Guarantee / LG";
+
 export type GstRegion =
   | "Sindh Services Tax (SST-15%)"
   | "Punjab Services Tax (PST-5%)"
@@ -24,6 +26,8 @@ export interface CalculatorSettings {
   customerPaymentTerm: number; // in months, e.g. 0
 
   // Performance Guarantee
+  pgType: PgType; // "PO / CDR" (0% bank fee) or "Bank Guarantee / LG" (1% bank service fee)
+  pgServiceFeeRate: number; // e.g. 0.01 (1% of PG amount for Bank Guarantee / LG)
   pgBasis: "% of total incl. taxes" | "Fixed amount";
   fixedPG: number; // PKR
   pgPercentage: number; // e.g. 0.05 for 5%
@@ -62,6 +66,8 @@ export interface CalculatedLineItem extends LineItem {
   unitPriceInclGst: number;
   unitCostOfCapital: number;
   unitCostOfPG: number;
+  unitCostOfPGCapital: number;
+  unitCostOfPGBankFee: number;
   unitCostOfEM: number;
   unitSellingPriceInclTaxes: number;
   unitSellingPriceExclGst: number;
@@ -84,6 +90,8 @@ export interface CalculatorSummary {
   totalWhtPkr: number;
   totalCostPkr: number;
   totalCostOfCapitalPkr: number;
+  pgCapitalCostPkr: number;
+  pgBankFeePkr: number;
   totalPgCostPkr: number;
   totalEmCostPkr: number;
   effectivePG: number;

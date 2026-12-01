@@ -278,7 +278,7 @@ export const ERP_PERMISSIONS: PermissionDefinition[] = [
   ...definePermissions("vendor-quotes", documentActions),
   ...definePermissions("vendors", standardActions),
   ...definePermissions("inventory", ["read", "create", "update", "delete", "manage"]),
-  ...definePermissions("accounting", ["read", "create", "update", "delete", "manage"]),
+  ...definePermissions("accounting", ["read", "create", "update", "delete", "restore", "post", "manage"]),
   ...definePermissions("expenses", ["read", "create", "update", "delete", "approve", "post", "pay"]),
   ...definePermissions("currencies", ["read", "manage"]),
   ...definePermissions("projects", ["read", "create", "update", "delete"]),
@@ -519,7 +519,7 @@ export const ROLE_PRESETS: RolePreset[] = [
       ...codesFor({
         invoices: documentActions,
         payments: ["read", "create", "update", "delete"],
-        accounting: ["read", "create", "update", "delete", "manage"],
+        accounting: ["read", "create", "update", "delete", "restore", "post", "manage"],
         expenses: ["read", "create", "update", "delete", "approve", "post", "pay"],
         currencies: ["read", "manage"],
         customers: ["read"],
@@ -538,7 +538,7 @@ export const ROLE_PRESETS: RolePreset[] = [
       ...codesFor({
         invoices: ["read", "create", "update"],
         payments: ["read", "create", "update"],
-        accounting: ["read", "create", "update"],
+        accounting: ["read", "create", "update", "post"],
         expenses: ["read", "create", "update", "post", "pay"],
         currencies: ["read"],
         reports: ["read"],

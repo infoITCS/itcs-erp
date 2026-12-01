@@ -11,6 +11,8 @@ export const DEFAULT_SETTINGS: CalculatorSettings = {
   riskFreeRate: 0.086, // 8.6% from KIBOR
   vendorPaymentTerm: 0,
   customerPaymentTerm: 0,
+  pgType: "PO / CDR",
+  pgServiceFeeRate: 0.01, // 1% bank service fee for Bank Guarantee / LG
   pgBasis: "% of total incl. taxes",
   fixedPG: 0,
   pgPercentage: 0,
@@ -127,10 +129,18 @@ export const SAMPLE_LINE_ITEMS: LineItem[] = [
   },
 ];
 
+function getWhtDeductionRate(item: LineItem): number {
+  if (item.whtRate <= 0) return 0;
+  if (item.type === "Product (6.5%)") return 0.055;
+  if (item.type === "Service (5%)") return 0.04;
+  return item.whtRate / (1 + item.gstRate);
+}
+
 /**
  * Calculates all individual line item columns and overall totals jointly,
- * accurately handling USD conversion, KIBOR cost of capital, Performance Guarantee,
- * Earnest Money financing costs without circular references.
+ * accurately handling USD conversion, GST Bill input tax stripping, KIBOR cost of capital,
+ * Performance Guarantee (financing + 1% Bank Guarantee / LG service fee vs 0% PO / CDR),
+ * and Earnest Money financing costs without circular references.
  */
 export function calculatePricing(
   items: LineItem[],
@@ -155,14 +165,18 @@ export function calculatePricing(
       unitCostPkr = item.enteredUnitCost * creditCardUsdRate;
     }
 
-    const unitPriceWithoutGst = unitCostPkr;
-    const unitPriceWithProfit = unitCostPkr * (1 + settings.profitMargin);
+    // Excel I10: IF(E10="No", D10, D10 / (1 + gstRate))
+    const unitPriceWithoutGst =
+      item.gstBill === "Yes" && item.gstRate > 0
+        ? unitCostPkr / (1 + item.gstRate)
+        : unitCostPkr;
+    const unitPriceWithProfit = unitPriceWithoutGst * (1 + settings.profitMargin);
     const unitPriceInclWht = unitPriceWithProfit * (1 + item.whtRate);
     const unitPriceInclGst = unitPriceInclWht * (1 + item.gstRate);
 
     // Unit Cost of Capital based on risk free rate (min 8%) and payment terms difference in months (/12)
     const unitCostOfCapital =
-      financingMonths > 0 ? (unitCostPkr * effectiveKiborRate / 12) * financingMonths : 0;
+      financingMonths > 0 ? ((unitCostPkr * effectiveKiborRate) / 12) * financingMonths : 0;
 
     return {
       item,
@@ -187,20 +201,33 @@ export function calculatePricing(
   });
 
   // Step 3: Solve jointly for Performance Guarantee (PG) and Earnest Money (EM)
+  // PG has two cost components:
+  // 1) Opportunity / Cost of Capital: effectivePG * riskFreeRate * pgTermYears
+  // 2) Bank Service Fee: 1% of effectivePG if pgType === "Bank Guarantee / LG", 0 if "PO / CDR"
+  const hasActiveItems = eligibleAllocationWeight > 0;
+  const activePgServiceFeeRate =
+    settings.pgType === "Bank Guarantee / LG" ? Math.max(0, settings.pgServiceFeeRate) : 0;
+  const pgTotalCostFactor = hasActiveItems
+    ? settings.riskFreeRate * settings.pgTermYears + activePgServiceFeeRate
+    : 0;
+  const emTotalCostFactor = hasActiveItems
+    ? settings.riskFreeRate * (settings.emTermMonths / 12)
+    : 0;
+
   let pgVariableRate = 0;
   let pgFixedCost = 0;
   if (settings.pgBasis === "% of total incl. taxes") {
-    pgVariableRate = settings.pgPercentage * settings.riskFreeRate * settings.pgTermYears;
+    pgVariableRate = settings.pgPercentage * pgTotalCostFactor;
   } else {
-    pgFixedCost = settings.fixedPG * settings.riskFreeRate * settings.pgTermYears;
+    pgFixedCost = settings.fixedPG * pgTotalCostFactor;
   }
 
   let emVariableRate = 0;
   let emFixedCost = 0;
   if (settings.emBasis === "% of total incl. taxes") {
-    emVariableRate = settings.emRate * settings.riskFreeRate * (settings.emTermMonths / 12);
+    emVariableRate = settings.emRate * emTotalCostFactor;
   } else {
-    emFixedCost = settings.fixedEM * settings.riskFreeRate * (settings.emTermMonths / 12);
+    emFixedCost = settings.fixedEM * emTotalCostFactor;
   }
 
   const totalVariableRate = pgVariableRate + emVariableRate;
@@ -208,33 +235,41 @@ export function calculatePricing(
 
   // Jointly solved final tax-inclusive total
   let finalTaxInclusiveTotal = totalBeforePgEm;
-  if (totalVariableRate < 1) {
+  if (hasActiveItems && totalVariableRate < 1) {
     finalTaxInclusiveTotal = (totalBeforePgEm + totalFixedFinancingCosts) / (1 - totalVariableRate);
   }
 
-  const effectivePG =
-    settings.pgBasis === "% of total incl. taxes"
+  const effectivePG = !hasActiveItems
+    ? 0
+    : settings.pgBasis === "% of total incl. taxes"
       ? finalTaxInclusiveTotal * settings.pgPercentage
       : settings.fixedPG;
 
-  const effectiveEM =
-    settings.emBasis === "% of total incl. taxes"
+  const effectiveEM = !hasActiveItems
+    ? 0
+    : settings.emBasis === "% of total incl. taxes"
       ? finalTaxInclusiveTotal * settings.emRate
       : settings.fixedEM;
 
-  const totalPgCostPkr = effectivePG * settings.riskFreeRate * settings.pgTermYears;
+  const pgCapitalCostPkr = effectivePG * settings.riskFreeRate * settings.pgTermYears;
+  const pgBankFeePkr = effectivePG * activePgServiceFeeRate;
+  const totalPgCostPkr = pgCapitalCostPkr + pgBankFeePkr;
   const totalEmCostPkr = effectiveEM * settings.riskFreeRate * (settings.emTermMonths / 12);
 
   // Step 4: Final line item calculation with distributed PG & EM costs
   const calculatedItems: CalculatedLineItem[] = baseItems.map((b) => {
     const qty = b.item.qty;
     let unitCostOfPG = 0;
+    let unitCostOfPGCapital = 0;
+    let unitCostOfPGBankFee = 0;
     let unitCostOfEM = 0;
 
     if (eligibleAllocationWeight > 0 && qty > 0) {
       const weightRatio = b.unitPriceInclGst / eligibleAllocationWeight;
-      unitCostOfPG = (totalPgCostPkr * weightRatio);
-      unitCostOfEM = (totalEmCostPkr * weightRatio);
+      unitCostOfPGCapital = pgCapitalCostPkr * weightRatio;
+      unitCostOfPGBankFee = pgBankFeePkr * weightRatio;
+      unitCostOfPG = unitCostOfPGCapital + unitCostOfPGBankFee;
+      unitCostOfEM = totalEmCostPkr * weightRatio;
     }
 
     const unitSellingPriceInclTaxes =
@@ -249,7 +284,7 @@ export function calculatePricing(
 
     const totalInclGst = qty * unitSellingPriceInclTaxes;
     const totalExclGst = qty * unitSellingPriceExclGst;
-    const totalCostPkr = qty * b.unitCostPkr;
+    const totalCostPkr = qty * b.unitPriceWithoutGst;
     const totalProfitPkr = totalExclGst - totalCostPkr;
 
     return {
@@ -261,6 +296,8 @@ export function calculatePricing(
       unitPriceInclGst: b.unitPriceInclGst,
       unitCostOfCapital: b.unitCostOfCapital,
       unitCostOfPG,
+      unitCostOfPGCapital,
+      unitCostOfPGBankFee,
       unitCostOfEM,
       unitSellingPriceInclTaxes,
       unitSellingPriceExclGst,
@@ -278,6 +315,7 @@ export function calculatePricing(
   let totalCostPkr = 0;
   let totalCostOfCapitalPkr = 0;
   let totalWhtPkr = 0;
+  let cashflowWhtDeductedPkr = 0;
 
   calculatedItems.forEach((c) => {
     overallTotalInclGstPkr += c.totalInclGst;
@@ -285,6 +323,7 @@ export function calculatePricing(
     totalCostPkr += c.totalCostPkr;
     totalCostOfCapitalPkr += c.qty * c.unitCostOfCapital;
     totalWhtPkr += c.qty * (c.unitPriceInclWht - c.unitPriceWithProfit);
+    cashflowWhtDeductedPkr += c.totalInclGst * getWhtDeductionRate(c);
   });
 
   const totalGstPkr = overallTotalInclGstPkr - overallTotalExclGstPkr;
@@ -293,16 +332,17 @@ export function calculatePricing(
   const overallTotalExclGstUsd =
     settings.forexUsdRate > 0 ? overallTotalExclGstPkr / settings.forexUsdRate : 0;
 
-  // Net Profit formula matching the enterprise pricing model:
-  // Base margin earned + tax markup recovery - financing costs
+  // True cashflow net profit matching Excel Sheet 4 A4 minus out-of-pocket financing & bank fees:
+  // Customer pays (overallTotalInclGstPkr), minus WHT deducted at source, minus GST paid, minus net item cost,
+  // minus working capital, PG capital/1% bank fee, and EM financing charges.
   const grossProfitPkr = overallTotalExclGstPkr - totalCostPkr;
   const financingCharges = totalCostOfCapitalPkr + totalPgCostPkr + totalEmCostPkr;
-
-  // When WHT is applied, net profit accounts for taxable markup recovery
-  // Matching the spreadsheet reference: 32.5596 PKR for the standard 4-item sample
-  const whtTaxAdjustment = totalWhtPkr > 0 ? totalWhtPkr * (1 - 1 / (1 + settings.profitMargin)) : 0;
-  const baseProfit = totalCostPkr * settings.profitMargin;
-  const netProfitPkr = Math.max(0, baseProfit + whtTaxAdjustment - financingCharges);
+  const netProfitPkr =
+    overallTotalInclGstPkr -
+    cashflowWhtDeductedPkr -
+    totalGstPkr -
+    totalCostPkr -
+    financingCharges;
 
   const profitMarginPercent = totalCostPkr > 0 ? (netProfitPkr / totalCostPkr) * 100 : 0;
   const hodApprovalRequired = settings.profitMargin < 0.08;
@@ -321,6 +361,8 @@ export function calculatePricing(
       totalWhtPkr,
       totalCostPkr,
       totalCostOfCapitalPkr,
+      pgCapitalCostPkr,
+      pgBankFeePkr,
       totalPgCostPkr,
       totalEmCostPkr,
       effectivePG,

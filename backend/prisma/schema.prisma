@@ -119,6 +119,69 @@ enum JournalEntryStatus {
   @@map("journal_entry_status")
 }
 
+enum AccountingAccountType {
+  ASSET
+  LIABILITY
+  EQUITY
+  REVENUE
+  EXPENSE
+
+  @@map("accounting_account_type")
+}
+
+enum AccountingNormalBalance {
+  DEBIT
+  CREDIT
+
+  @@map("accounting_normal_balance")
+}
+
+enum BankTransactionDirection {
+  DEBIT
+  CREDIT
+
+  @@map("bank_transaction_direction")
+}
+
+enum BankTransactionStatus {
+  PENDING
+  RECONCILED
+
+  @@map("bank_transaction_status")
+}
+
+enum BankDepositStatus {
+  DRAFT
+  POSTED
+
+  @@map("bank_deposit_status")
+}
+
+enum BankTransferStatus {
+  DRAFT
+  POSTED
+
+  @@map("bank_transfer_status")
+}
+
+enum AccountingReceiptStatus {
+  DRAFT
+  POSTED
+
+  @@map("accounting_receipt_status")
+}
+
+enum AccountingReceiptMethod {
+  CASH
+  BANK_TRANSFER
+  CHEQUE
+  CARD
+  ONLINE
+  OTHER
+
+  @@map("accounting_receipt_method")
+}
+
 enum ExpensePaymentStatus {
   UNPAID
   PARTIAL
@@ -154,6 +217,9 @@ enum DocumentType {
   VENDOR_PAYMENT
   EXPENSE
   JOURNAL_ENTRY
+  BANK_DEPOSIT
+  BANK_TRANSFER
+  ACCOUNTING_RECEIPT
   TENDER
   PAYMENT
   RENEWAL
@@ -531,6 +597,12 @@ model Organization {
   expenseAttachments       ExpenseAttachment[]
   journalEntries           JournalEntry[]
   journalLines             JournalLine[]
+  accountingAccounts       AccountingAccount[]
+  bankAccounts             BankAccount[]
+  bankTransactions         BankTransaction[]
+  bankDeposits             BankDeposit[]
+  bankTransfers            BankTransfer[]
+  accountingReceipts       AccountingReceipt[]
   idempotencyRecords       IdempotencyRecord[]
   vendorPayments           VendorPayment[]
   vendorPaymentAllocations VendorPaymentAllocation[]
@@ -2605,6 +2677,10 @@ model JournalEntry {
   createdBy    User          @relation("JournalEntryCreatedBy", fields: [createdById], references: [id])
   updatedBy    User          @relation("JournalEntryUpdatedBy", fields: [updatedById], references: [id])
   lines        JournalLine[]
+  bankTransactions BankTransaction[]
+  bankDeposits      BankDeposit[]
+  bankTransfers     BankTransfer[]
+  accountingReceipts AccountingReceipt[]
 
   @@unique([organizationId, entryNumber])
   @@index([organizationId, sourceType, sourceId])
@@ -2627,6 +2703,194 @@ model JournalLine {
 
   @@index([organizationId, journalEntryId, sortOrder])
   @@map("journal_lines")
+}
+
+/// Full chart of accounts. Codes are the stable key used by journal lines.
+model AccountingAccount {
+  id             String                  @id @default(uuid()) @db.Uuid
+  organizationId String                  @map("organization_id") @db.Uuid
+  parentId       String?                 @map("parent_id") @db.Uuid
+  code           String                  @db.VarChar(32)
+  name           String                  @db.VarChar(160)
+  accountType    AccountingAccountType   @map("account_type")
+  normalBalance  AccountingNormalBalance @default(DEBIT) @map("normal_balance")
+  description    String?                 @db.VarChar(500)
+  currencyCode   String                  @map("currency_code") @db.Char(3)
+  isBank         Boolean                 @default(false) @map("is_bank")
+  isCash         Boolean                 @default(false) @map("is_cash")
+  isActive       Boolean                 @default(true) @map("is_active")
+  isSystem       Boolean                 @default(false) @map("is_system")
+  createdById    String                  @map("created_by_id") @db.Uuid
+  updatedById    String                  @map("updated_by_id") @db.Uuid
+  deletedAt      DateTime?               @map("deleted_at") @db.Timestamptz(6)
+  createdAt      DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization        @relation(fields: [organizationId], references: [id])
+  parent       AccountingAccount?  @relation("AccountingAccountTree", fields: [parentId], references: [id])
+  children     AccountingAccount[] @relation("AccountingAccountTree")
+  bankAccounts BankAccount[]
+  receipts     AccountingReceipt[]
+  deposits     BankDeposit[]
+
+  @@unique([organizationId, code])
+  @@index([organizationId, accountType, isActive])
+  @@map("accounting_accounts")
+}
+
+/// Bank/cash register linked to a general-ledger account.
+model BankAccount {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  glAccountId    String   @map("gl_account_id") @db.Uuid
+  name           String   @db.VarChar(160)
+  bankName       String   @db.VarChar(160)
+  accountNumber  String   @map("account_number") @db.VarChar(80)
+  iban           String?  @db.VarChar(80)
+  branch         String?  @db.VarChar(120)
+  currencyCode   String   @map("currency_code") @db.Char(3)
+  openingBalance Decimal  @default(0) @map("opening_balance") @db.Decimal(19, 4)
+  isActive       Boolean  @default(true) @map("is_active")
+  createdById    String   @map("created_by_id") @db.Uuid
+  updatedById    String   @map("updated_by_id") @db.Uuid
+  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization    Organization        @relation(fields: [organizationId], references: [id])
+  glAccount       AccountingAccount   @relation(fields: [glAccountId], references: [id])
+  transactions    BankTransaction[]
+  deposits        BankDeposit[]
+  transfersFrom   BankTransfer[]      @relation("TransferFromAccount")
+  transfersTo     BankTransfer[]      @relation("TransferToAccount")
+  receipts        AccountingReceipt[]
+
+  @@unique([organizationId, accountNumber])
+  @@index([organizationId, isActive])
+  @@map("bank_accounts")
+}
+
+/// Immutable bank statement activity. Created automatically when a document posts.
+model BankTransaction {
+  id             String                  @id @default(uuid()) @db.Uuid
+  organizationId String                  @map("organization_id") @db.Uuid
+  bankAccountId  String                  @map("bank_account_id") @db.Uuid
+  journalEntryId String?                 @map("journal_entry_id") @db.Uuid
+  transactionDate DateTime               @map("transaction_date") @db.Date
+  description    String                  @db.VarChar(300)
+  reference      String?                 @db.VarChar(120)
+  direction      BankTransactionDirection
+  amount         Decimal                 @db.Decimal(19, 4)
+  balanceAfter   Decimal                 @default(0) @map("balance_after") @db.Decimal(19, 4)
+  category       String?                 @db.VarChar(120)
+  status         BankTransactionStatus   @default(PENDING)
+  sourceType     String                  @map("source_type") @db.VarChar(64)
+  sourceId       String                  @map("source_id") @db.Uuid
+  createdById    String                  @map("created_by_id") @db.Uuid
+  createdAt      DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  bankAccount  BankAccount   @relation(fields: [bankAccountId], references: [id])
+  journalEntry JournalEntry? @relation(fields: [journalEntryId], references: [id])
+
+  @@index([organizationId, bankAccountId, transactionDate])
+  @@index([organizationId, status])
+  @@index([organizationId, sourceType, sourceId])
+  @@map("bank_transactions")
+}
+
+model BankDeposit {
+  id             String            @id @default(uuid()) @db.Uuid
+  organizationId String            @map("organization_id") @db.Uuid
+  depositNumber  String            @map("deposit_number") @db.VarChar(32)
+  bankAccountId  String            @map("bank_account_id") @db.Uuid
+  accountId      String            @map("account_id") @db.Uuid
+  journalEntryId String?           @map("journal_entry_id") @db.Uuid
+  depositDate    DateTime          @map("deposit_date") @db.Date
+  payerName      String?           @map("payer_name") @db.VarChar(160)
+  amount         Decimal           @db.Decimal(19, 4)
+  currencyCode   String            @map("currency_code") @db.Char(3)
+  reference      String?           @db.VarChar(120)
+  notes          String?           @db.VarChar(2000)
+  status         BankDepositStatus @default(DRAFT)
+  postedAt       DateTime?         @map("posted_at") @db.Timestamptz(6)
+  createdById    String            @map("created_by_id") @db.Uuid
+  updatedById    String            @map("updated_by_id") @db.Uuid
+  deletedAt      DateTime?         @map("deleted_at") @db.Timestamptz(6)
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  bankAccount  BankAccount   @relation(fields: [bankAccountId], references: [id])
+  account      AccountingAccount @relation(fields: [accountId], references: [id])
+  journalEntry JournalEntry? @relation(fields: [journalEntryId], references: [id])
+
+  @@unique([organizationId, depositNumber])
+  @@index([organizationId, depositDate])
+  @@map("bank_deposits")
+}
+
+model BankTransfer {
+  id                String            @id @default(uuid()) @db.Uuid
+  organizationId    String            @map("organization_id") @db.Uuid
+  transferNumber    String            @map("transfer_number") @db.VarChar(32)
+  fromBankAccountId String            @map("from_bank_account_id") @db.Uuid
+  toBankAccountId   String            @map("to_bank_account_id") @db.Uuid
+  journalEntryId    String?           @map("journal_entry_id") @db.Uuid
+  transferDate      DateTime          @map("transfer_date") @db.Date
+  amount            Decimal           @db.Decimal(19, 4)
+  currencyCode      String            @map("currency_code") @db.Char(3)
+  reference         String?           @db.VarChar(120)
+  notes             String?           @db.VarChar(2000)
+  status            BankTransferStatus @default(DRAFT)
+  postedAt          DateTime?         @map("posted_at") @db.Timestamptz(6)
+  createdById       String            @map("created_by_id") @db.Uuid
+  updatedById       String            @map("updated_by_id") @db.Uuid
+  deletedAt         DateTime?         @map("deleted_at") @db.Timestamptz(6)
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization    Organization  @relation(fields: [organizationId], references: [id])
+  fromBankAccount BankAccount   @relation("TransferFromAccount", fields: [fromBankAccountId], references: [id])
+  toBankAccount   BankAccount   @relation("TransferToAccount", fields: [toBankAccountId], references: [id])
+  journalEntry    JournalEntry? @relation(fields: [journalEntryId], references: [id])
+
+  @@unique([organizationId, transferNumber])
+  @@index([organizationId, transferDate])
+  @@map("bank_transfers")
+}
+
+model AccountingReceipt {
+  id             String                  @id @default(uuid()) @db.Uuid
+  organizationId String                  @map("organization_id") @db.Uuid
+  receiptNumber  String                  @map("receipt_number") @db.VarChar(32)
+  accountId      String                  @map("account_id") @db.Uuid
+  bankAccountId  String?                 @map("bank_account_id") @db.Uuid
+  journalEntryId String?                 @map("journal_entry_id") @db.Uuid
+  receiptDate    DateTime                @map("receipt_date") @db.Date
+  payerName      String                  @map("payer_name") @db.VarChar(160)
+  method         AccountingReceiptMethod
+  amount         Decimal                 @db.Decimal(19, 4)
+  currencyCode   String                  @map("currency_code") @db.Char(3)
+  reference      String?                 @db.VarChar(120)
+  notes          String?                 @db.VarChar(2000)
+  status         AccountingReceiptStatus @default(DRAFT)
+  postedAt       DateTime?               @map("posted_at") @db.Timestamptz(6)
+  createdById    String                  @map("created_by_id") @db.Uuid
+  updatedById    String                  @map("updated_by_id") @db.Uuid
+  deletedAt      DateTime?               @map("deleted_at") @db.Timestamptz(6)
+  createdAt      DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization      @relation(fields: [organizationId], references: [id])
+  account      AccountingAccount @relation(fields: [accountId], references: [id])
+  bankAccount  BankAccount?      @relation(fields: [bankAccountId], references: [id])
+  journalEntry JournalEntry?     @relation(fields: [journalEntryId], references: [id])
+
+  @@unique([organizationId, receiptNumber])
+  @@index([organizationId, receiptDate])
+  @@map("accounting_receipts")
 }
 
 model IdempotencyRecord {

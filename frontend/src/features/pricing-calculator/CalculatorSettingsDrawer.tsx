@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { CalculatorSettings, CalculatorSummary } from "./types.ts";
+
+export type SettingsTab = "margin" | "guarantees" | "forex" | "audit";
 
 export function CalculatorSettingsDrawer({
   isOpen,
@@ -9,6 +11,7 @@ export function CalculatorSettingsDrawer({
   onResetDefaults,
   onOpenKibor,
   summary,
+  initialTab,
 }: {
   isOpen: boolean;
   onClose: () => void;
@@ -17,10 +20,17 @@ export function CalculatorSettingsDrawer({
   onResetDefaults: () => void;
   onOpenKibor: () => void;
   summary: CalculatorSummary;
+  initialTab?: SettingsTab;
 }) {
-  const [activeTab, setActiveTab] = useState<"margin" | "guarantees" | "forex" | "audit">("margin");
+  const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab ?? "margin");
   const [fetchingRates, setFetchingRates] = useState(false);
   const [fetchMessage, setFetchMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen && initialTab) {
+      setActiveTab(initialTab);
+    }
+  }, [isOpen, initialTab]);
 
   if (!isOpen) return null;
 
@@ -379,13 +389,87 @@ export function CalculatorSettingsDrawer({
                 <div className="flex items-center justify-between">
                   <div>
                     <h4 className="text-sm font-bold text-slate-900">Performance Guarantee (PG)</h4>
-                    <p className="text-[11px] text-slate-500">Bank guarantee bond financing overhead</p>
+                    <p className="text-[11px] text-slate-500">
+                      Instrument type, capital financing overhead &amp; bank guarantee service fee
+                    </p>
                   </div>
-                  <span className="rounded-md bg-slate-100 border border-slate-200 px-2.5 py-0.5 text-xs font-bold text-slate-800">
+                  <span className="rounded-md bg-slate-100 border border-slate-200 px-2.5 py-0.5 text-xs font-bold text-slate-800 font-mono">
                     PKR {summary.effectivePG.toFixed(2)}
                   </span>
                 </div>
 
+                {/* PG Type Selector */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <label className="font-bold text-slate-800">PG Type</label>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold border ${
+                        settings.pgType === "Bank Guarantee / LG"
+                          ? "border-amber-200 bg-amber-50 text-amber-800"
+                          : "border-slate-200 bg-slate-100 text-slate-700"
+                      }`}
+                    >
+                      {settings.pgType === "Bank Guarantee / LG"
+                        ? `${(settings.pgServiceFeeRate * 100).toFixed(1)}% Bank Service Fee Added`
+                        : "0% Bank Service Fee"}
+                    </span>
+                  </div>
+                  <div className="flex gap-2 rounded-xl bg-slate-100 p-1">
+                    <button
+                      type="button"
+                      onClick={() => onUpdateSettings((p) => ({ ...p, pgType: "PO / CDR" }))}
+                      className={`flex-1 rounded-lg py-2 px-2 text-left transition ${
+                        settings.pgType === "PO / CDR"
+                          ? "bg-white text-slate-900 shadow-sm"
+                          : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      <div className="text-xs font-bold">PO / CDR</div>
+                      <div className="text-[10px] text-slate-500">No bank fee involved (0%)</div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onUpdateSettings((p) => ({ ...p, pgType: "Bank Guarantee / LG" }))}
+                      className={`flex-1 rounded-lg py-2 px-2 text-left transition ${
+                        settings.pgType === "Bank Guarantee / LG"
+                          ? "bg-white text-slate-900 shadow-sm"
+                          : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      <div className="text-xs font-bold">Bank Guarantee / LG</div>
+                      <div className="text-[10px] text-slate-500">1% bank service fee on PG</div>
+                    </button>
+                  </div>
+                </div>
+
+                {settings.pgType === "Bank Guarantee / LG" && (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 flex items-center justify-between gap-3">
+                    <div>
+                      <span className="font-bold text-slate-800">Bank Service Fee Rate</span>
+                      <p className="text-[10px] text-slate-500">
+                        Charged on Effective PG amount &amp; added to overall quote cost
+                      </p>
+                    </div>
+                    <div className="relative w-28 shrink-0">
+                      <input
+                        type="number"
+                        step="0.1"
+                        min="0"
+                        max="25"
+                        value={(settings.pgServiceFeeRate * 100).toFixed(2)}
+                        onChange={(e) => {
+                          const parsed = parseFloat(e.target.value);
+                          const val = Number.isFinite(parsed) ? Math.max(0, parsed) / 100 : 0.01;
+                          onUpdateSettings((prev) => ({ ...prev, pgServiceFeeRate: val }));
+                        }}
+                        className="h-8 w-full rounded-lg border border-slate-300 bg-white px-2.5 font-mono text-xs font-bold text-slate-950 focus:border-brand-500 focus:outline-none"
+                      />
+                      <span className="absolute right-2.5 top-2 text-[11px] font-bold text-slate-400">%</span>
+                    </div>
+                  </div>
+                )}
+
+                {/* PG Calculation Basis */}
                 <div className="flex gap-2 rounded-xl bg-slate-100 p-1">
                   <button
                     type="button"
@@ -411,8 +495,8 @@ export function CalculatorSettingsDrawer({
                   </button>
                 </div>
 
-                {settings.pgBasis === "% of total incl. taxes" ? (
-                  <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 gap-3">
+                  {settings.pgBasis === "% of total incl. taxes" ? (
                     <div>
                       <label className="font-bold text-slate-800">PG Percentage (%)</label>
                       <div className="relative mt-1">
@@ -431,42 +515,66 @@ export function CalculatorSettingsDrawer({
                         <span className="absolute right-3 top-2.5 text-xs font-bold text-slate-400">%</span>
                       </div>
                     </div>
+                  ) : (
                     <div>
-                      <label className="font-bold text-slate-800">PG Term (Years)</label>
-                      <select
-                        value={settings.pgTermYears}
-                        onChange={(e) =>
-                          onUpdateSettings((prev) => ({ ...prev, pgTermYears: parseFloat(e.target.value) || 1 }))
-                        }
-                        className="mt-1 h-9 w-full rounded-xl border border-slate-300 bg-white px-3 font-semibold text-slate-800 focus:border-brand-500 focus:outline-none"
-                      >
-                        <option value="1">1 Year</option>
-                        <option value="1.5">1.5 Years</option>
-                        <option value="2">2 Years</option>
-                        <option value="3">3 Years</option>
-                        <option value="5">5 Years</option>
-                      </select>
+                      <label className="font-bold text-slate-800">Fixed PG Amount (PKR)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={settings.fixedPG}
+                        onChange={(e) => {
+                          const val = Math.max(0, parseFloat(e.target.value) || 0);
+                          onUpdateSettings((prev) => ({ ...prev, fixedPG: val }));
+                        }}
+                        className="mt-1 h-9 w-full rounded-xl border border-slate-300 px-3 font-mono text-sm font-bold text-slate-950 focus:border-brand-500 focus:outline-none"
+                      />
                     </div>
-                  </div>
-                ) : (
-                  <div>
-                    <label className="font-bold text-slate-800">Fixed PG Amount (PKR)</label>
-                    <input
-                      type="number"
-                      min="0"
-                      value={settings.fixedPG}
-                      onChange={(e) => {
-                        const val = Math.max(0, parseFloat(e.target.value) || 0);
-                        onUpdateSettings((prev) => ({ ...prev, fixedPG: val }));
-                      }}
-                      className="mt-1 h-9 w-full rounded-xl border border-slate-300 px-3 font-mono text-sm font-bold text-slate-950 focus:border-brand-500 focus:outline-none"
-                    />
-                  </div>
-                )}
+                  )}
 
-                <div className="flex justify-between border-t border-slate-100 pt-2 text-[11px] text-slate-600">
-                  <span>Total PG Financing Cost to ITCS:</span>
-                  <span className="font-mono font-bold text-slate-900">PKR {summary.totalPgCostPkr.toFixed(2)}</span>
+                  <div>
+                    <label className="font-bold text-slate-800">PG Term (Years)</label>
+                    <select
+                      value={settings.pgTermYears}
+                      onChange={(e) => {
+                        const parsed = parseFloat(e.target.value);
+                        onUpdateSettings((prev) => ({
+                          ...prev,
+                          pgTermYears: Number.isFinite(parsed) ? parsed : 1,
+                        }));
+                      }}
+                      className="mt-1 h-9 w-full rounded-xl border border-slate-300 bg-white px-3 font-semibold text-slate-800 focus:border-brand-500 focus:outline-none"
+                    >
+                      <option value="0">0 Years (Fee Only)</option>
+                      <option value="0.5">0.5 Years (6 Mo.)</option>
+                      <option value="1">1 Year</option>
+                      <option value="1.5">1.5 Years</option>
+                      <option value="2">2 Years</option>
+                      <option value="3">3 Years</option>
+                      <option value="5">5 Years</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* PG Cost Breakdown */}
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-1.5 text-[11px] text-slate-600">
+                  <div className="flex justify-between">
+                    <span>PG Capital Financing ({(settings.riskFreeRate * 100).toFixed(2)}% × {settings.pgTermYears}y):</span>
+                    <span className="font-mono font-semibold text-slate-800">
+                      PKR {summary.pgCapitalCostPkr.toFixed(2)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>
+                      Bank Service Fee ({settings.pgType === "Bank Guarantee / LG" ? `${(settings.pgServiceFeeRate * 100).toFixed(1)}% BG/LG` : "0% — PO/CDR"}):
+                    </span>
+                    <span className="font-mono font-semibold text-slate-800">
+                      PKR {summary.pgBankFeePkr.toFixed(2)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between border-t border-slate-200 pt-1.5 font-bold text-slate-900">
+                    <span>Total PG Expense Added to Quote:</span>
+                    <span className="font-mono">PKR {summary.totalPgCostPkr.toFixed(2)}</span>
+                  </div>
                 </div>
               </div>
 
@@ -796,7 +904,21 @@ export function CalculatorSettingsDrawer({
                     <span className="font-mono font-bold text-slate-800">PKR {summary.eligibleAllocationWeight.toFixed(4)}</span>
                   </div>
                   <div className="flex justify-between py-1 border-b border-slate-100">
-                    <span className="text-slate-600">Total Financing Overhead:</span>
+                    <span className="text-slate-600">PG Instrument Type:</span>
+                    <span className="font-mono font-bold text-slate-800">{settings.pgType}</span>
+                  </div>
+                  <div className="flex justify-between py-1 border-b border-slate-100">
+                    <span className="text-slate-600">PG Capital Financing:</span>
+                    <span className="font-mono font-bold text-slate-800">PKR {summary.pgCapitalCostPkr.toFixed(4)}</span>
+                  </div>
+                  <div className="flex justify-between py-1 border-b border-slate-100">
+                    <span className="text-slate-600">
+                      PG Bank Service Fee ({settings.pgType === "Bank Guarantee / LG" ? `${(settings.pgServiceFeeRate * 100).toFixed(1)}%` : "0%"}):
+                    </span>
+                    <span className="font-mono font-bold text-slate-800">PKR {summary.pgBankFeePkr.toFixed(4)}</span>
+                  </div>
+                  <div className="flex justify-between py-1 border-b border-slate-100">
+                    <span className="text-slate-600">Total Financing &amp; Fee Overhead:</span>
                     <span className="font-mono font-bold text-slate-800">
                       PKR {(summary.totalCostOfCapitalPkr + summary.totalPgCostPkr + summary.totalEmCostPkr).toFixed(4)}
                     </span>
