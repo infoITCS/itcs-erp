@@ -50,3 +50,44 @@ export const vendorKeys = {
   detail: (id: string) => ["vendors", "detail", id] as const,
   formOptions: () => ["vendors", "form-options"] as const,
 };
+
+export const accountingKeys = {
+  all: () => ["accounting"] as const,
+  dashboard: () => ["accounting", "dashboard"] as const,
+  formOptions: () => ["accounting", "form-options"] as const,
+  accounts: {
+    all: () => ["accounting", "accounts"] as const,
+    list: (params: Record<string, unknown>) => ["accounting", "accounts", "list", params] as const,
+    detail: (id: string) => ["accounting", "accounts", "detail", id] as const,
+  },
+  bankAccounts: {
+    all: () => ["accounting", "bank-accounts"] as const,
+    list: (params: Record<string, unknown>) => ["accounting", "bank-accounts", "list", params] as const,
+    detail: (id: string) => ["accounting", "bank-accounts", "detail", id] as const,
+  },
+  bankActivity: {
+    all: () => ["accounting", "bank-activity"] as const,
+    list: (params: Record<string, unknown>) => ["accounting", "bank-activity", "list", params] as const,
+    detail: (id: string) => ["accounting", "bank-activity", "detail", id] as const,
+  },
+  journals: {
+    all: () => ["accounting", "journals"] as const,
+    list: (params: Record<string, unknown>) => ["accounting", "journals", "list", params] as const,
+    detail: (id: string) => ["accounting", "journals", "detail", id] as const,
+  },
+  deposits: {
+    all: () => ["accounting", "deposits"] as const,
+    list: (params: Record<string, unknown>) => ["accounting", "deposits", "list", params] as const,
+    detail: (id: string) => ["accounting", "deposits", "detail", id] as const,
+  },
+  transfers: {
+    all: () => ["accounting", "transfers"] as const,
+    list: (params: Record<string, unknown>) => ["accounting", "transfers", "list", params] as const,
+    detail: (id: string) => ["accounting", "transfers", "detail", id] as const,
+  },
+  receipts: {
+    all: () => ["accounting", "receipts"] as const,
+    list: (params: Record<string, unknown>) => ["accounting", "receipts", "list", params] as const,
+    detail: (id: string) => ["accounting", "receipts", "detail", id] as const,
+  },
+};

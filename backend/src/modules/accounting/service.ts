@@ -423,13 +423,13 @@ export class AccountingService {
     }
     const bank = await this.requireBankAccount(organizationId, existing.bankAccountId);
     const account = await this.requireAccount(organizationId, existing.accountId);
-    const payload = input ?? {};
-    const lines = payload.lines ?? twoLinePosting(bank.glAccount.code, account.code, existing.amount, existing.reference);
+    const lines: JournalPostingLine[] =
+      input?.lines ?? twoLinePosting(bank.glAccount.code, account.code, existing.amount, existing.reference);
     await this.requireAccountCodes(organizationId, lines.map((line) => line.accountCode));
     const posted = await this.repository.postDeposit(organizationId, actorId, id, {
       lines,
       bankCode: bank.glAccount.code,
-      description: payload.description ?? `Bank deposit ${existing.depositNumber}`,
+      description: input?.description ?? `Bank deposit ${existing.depositNumber}`,
     });
     if (!posted) {
       throw new NotFoundError("Bank deposit not found");
@@ -523,16 +523,15 @@ export class AccountingService {
     }
     const fromBank = await this.requireBankAccount(organizationId, existing.fromBankAccountId);
     const toBank = await this.requireBankAccount(organizationId, existing.toBankAccountId);
-    const payload = input ?? {};
-    const lines =
-      payload.lines ??
+    const lines: JournalPostingLine[] =
+      input?.lines ??
       twoLinePosting(toBank.glAccount.code, fromBank.glAccount.code, existing.amount, existing.reference);
     await this.requireAccountCodes(organizationId, lines.map((line) => line.accountCode));
     const posted = await this.repository.postTransfer(organizationId, actorId, id, {
       lines,
       fromCode: fromBank.glAccount.code,
       toCode: toBank.glAccount.code,
-      description: payload.description ?? `Bank transfer ${existing.transferNumber}`,
+      description: input?.description ?? `Bank transfer ${existing.transferNumber}`,
     });
     if (!posted) {
       throw new NotFoundError("Bank transfer not found");
@@ -628,14 +627,14 @@ export class AccountingService {
     const account = await this.requireAccount(organizationId, existing.accountId);
     const bank = existing.bankAccountId ? await this.requireBankAccount(organizationId, existing.bankAccountId) : null;
     const debitCode = bank?.glAccount.code ?? (await this.cashAccountCode(organizationId));
-    const payload = input ?? {};
-    const lines = payload.lines ?? twoLinePosting(debitCode, account.code, existing.amount, existing.reference);
+    const lines: JournalPostingLine[] =
+      input?.lines ?? twoLinePosting(debitCode, account.code, existing.amount, existing.reference);
     await this.requireAccountCodes(organizationId, lines.map((line) => line.accountCode));
     const posted = await this.repository.postReceipt(organizationId, actorId, id, {
       lines,
       debitCode,
       bankAccountId: bank?.id ?? null,
-      description: payload.description ?? `Accounting receipt ${existing.receiptNumber}`,
+      description: input?.description ?? `Accounting receipt ${existing.receiptNumber}`,
     });
     if (!posted) {
       throw new NotFoundError("Accounting receipt not found");
@@ -676,12 +675,12 @@ export class AccountingService {
     return restored;
   }
 
-  private normalizeLine(line: JournalLineInput): JournalPostingLine {
+  private normalizeLine(line: JournalLineInput): JournalLineInput {
     return {
       accountCode: line.accountCode.toUpperCase(),
       debit: line.debit,
       credit: line.credit,
-      memo: line.memo ?? null,
+      memo: line.memo ?? undefined,
     };
   }
 

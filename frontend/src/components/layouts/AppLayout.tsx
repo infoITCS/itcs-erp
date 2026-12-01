@@ -327,7 +327,7 @@ export function AppLayout() {
                     <li key={item.path}>
                       <NavLink
                         to={item.path}
-                        end={item.path === "/"}
+                        end={item.path === "/" || item.path === "/accounting" || item.path === "/purchasing"}
                         onClick={() => setMobileMenuOpen(false)}
                         className={({ isActive }) =>
                           `group relative flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-[13px] transition-colors duration-200 ${

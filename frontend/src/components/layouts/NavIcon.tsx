@@ -172,6 +172,44 @@ function iconFor(to: string): ReactNode {
           <path d="M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h.01M12 19h.01M16 19h.01" />
         </>
       );
+    case "/accounting/bank-activity":
+      return (
+        <>
+          <path d="M3 10h18M5 6l7-3 7 3M4 10v8M10 10v8M14 10v8M20 10v8M3 18h18" />
+        </>
+      );
+    case "/accounting/accounts":
+      return (
+        <>
+          <path d="M4 6h16M4 12h16M4 18h10" />
+        </>
+      );
+    case "/accounting/transactions":
+      return (
+        <>
+          <path d="M7 10h14l-4-4M17 14H3l4 4" />
+        </>
+      );
+    case "/accounting/deposits":
+      return (
+        <>
+          <path d="M12 3v12M8 11l4 4 4-4" />
+          <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+        </>
+      );
+    case "/accounting/transfers":
+      return (
+        <>
+          <path d="M17 7H3m14 0-3-3m3 3-3 3M7 17h14M7 17l3-3m-3 3 3 3" />
+        </>
+      );
+    case "/accounting/receipts":
+      return (
+        <>
+          <path d="M6 2v20l3-2 3 2 3-2 3 2V2l-3 2-3-2-3 2-3-2Z" />
+          <path d="M9 10h6M9 14h4" />
+        </>
+      );
     case "/expenses":
       return (
         <>

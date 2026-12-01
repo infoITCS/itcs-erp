@@ -2744,7 +2744,7 @@ model BankAccount {
   organizationId String   @map("organization_id") @db.Uuid
   glAccountId    String   @map("gl_account_id") @db.Uuid
   name           String   @db.VarChar(160)
-  bankName       String   @db.VarChar(160)
+  bankName       String   @map("bank_name") @db.VarChar(160)
   accountNumber  String   @map("account_number") @db.VarChar(80)
   iban           String?  @db.VarChar(80)
   branch         String?  @db.VarChar(120)
