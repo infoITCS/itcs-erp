@@ -210,6 +210,65 @@ export default function BankActivityPage() {
     .reduce((sum, r) => sum + Number(r.amount), 0);
   const pendingCount = txRows.filter((r) => r.status === "PENDING").length;
 
+  const renderMobileCard = (row: BankTransactionView) => (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="truncate font-semibold text-slate-900">{row.description}</p>
+          <p className="mt-0.5 text-[11px] text-slate-500">
+            {row.bankAccountName} · {formatDate(row.transactionDate)}
+          </p>
+          {row.reference ? <p className="truncate text-[11px] text-slate-400">Ref: {row.reference}</p> : null}
+        </div>
+        <span
+          className={`shrink-0 whitespace-nowrap font-mono text-sm font-semibold tabular-nums ${
+            row.direction === "CREDIT" ? "text-emerald-700" : "text-rose-700"
+          }`}
+        >
+          {row.direction === "CREDIT" ? "+" : "-"}
+          {formatMoney(row.amount, currency)}
+        </span>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <DirectionBadge direction={row.direction} />
+        <StatusPill status={row.status} />
+        <span className="text-[11px] text-slate-500">
+          {SOURCE_TYPE_LABELS[row.sourceType] ?? row.sourceType}
+        </span>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2">
+        <span className="text-[11px] text-slate-500">
+          Balance:{" "}
+          <span className="font-mono font-semibold text-slate-800">{formatMoney(row.balanceAfter, currency)}</span>
+        </span>
+        <div className="flex items-center gap-2">
+          {row.journalEntryId ? (
+            <button
+              type="button"
+              onClick={() => setSelectedJournalId(row.journalEntryId)}
+              className="font-mono text-[11px] font-semibold text-brand-800 hover:underline"
+            >
+              {row.journalNumber ?? "Journal"}
+            </button>
+          ) : null}
+          {row.status === "PENDING" && canReconcile ? (
+            <Button
+              variant="secondary"
+              className="h-7 px-2.5 text-[11px]"
+              disabled={reconcilingId === row.id}
+              onClick={() => {
+                setReconcilingId(row.id);
+                reconcileMutation.mutate(row.id);
+              }}
+            >
+              {reconcilingId === row.id ? "Reconciling…" : "Reconcile"}
+            </Button>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+
   const columns: DataTableColumn<BankTransactionView>[] = [
     {
       id: "transactionDate",
@@ -364,29 +423,29 @@ export default function BankActivityPage() {
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <p className="text-sm font-bold text-slate-950">{bank.name}</p>
+                  <div className="min-w-0">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <p className="truncate text-sm font-bold text-slate-950">{bank.name}</p>
                       {bank.deletedAt ? (
                         <StatusPill status="DELETED" deleted />
                       ) : !bank.isActive ? (
                         <StatusPill status="INACTIVE" />
                       ) : null}
                     </div>
-                    <p className="mt-0.5 text-xs text-slate-500">
+                    <p className="mt-0.5 truncate text-xs text-slate-500">
                       {bank.bankName} · <span className="font-mono">{bank.accountNumber}</span>
                     </p>
-                    {bank.iban ? <p className="mt-0.5 font-mono text-[11px] text-slate-400">{bank.iban}</p> : null}
+                    {bank.iban ? <p className="mt-0.5 truncate font-mono text-[11px] text-slate-400">{bank.iban}</p> : null}
                   </div>
-                  <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
+                  <span className="shrink-0 whitespace-nowrap rounded bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700">
                     GL {bank.glAccountCode}
                   </span>
                 </div>
 
-                <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5">
-                  <div>
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5">
+                  <div className="min-w-0">
                     <span className="text-[10px] uppercase tracking-wider text-slate-400">Balance</span>
-                    <p className="text-base font-black text-slate-950">
+                    <p className="truncate text-base font-black text-slate-950">
                       {formatMoney(bank.balance, bank.currencyCode)}
                     </p>
                   </div>
@@ -432,7 +491,7 @@ export default function BankActivityPage() {
       {/* Filters + Summary */}
       <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
-          <div className="lg:col-span-2">
+          <div className="sm:col-span-2 lg:col-span-2">
             <Input
               value={q}
               onChange={(e) => setQ(e.target.value)}
@@ -444,7 +503,7 @@ export default function BankActivityPage() {
             aria-label="Filter by bank account"
             value={bankAccountId}
             onChange={(e) => setBankAccountId(e.target.value)}
-            className="h-9 rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-800"
+            className="h-9 w-full min-w-0 rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-800"
           >
             <option value="">All Bank Accounts</option>
             {bankRows
@@ -459,7 +518,7 @@ export default function BankActivityPage() {
             aria-label="Filter by direction"
             value={direction}
             onChange={(e) => setDirection(e.target.value as BankTransactionDirectionValue | "")}
-            className="h-9 rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-800"
+            className="h-9 w-full min-w-0 rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-800"
           >
             <option value="">All Directions</option>
             {BANK_TRANSACTION_DIRECTIONS.map((d) => (
@@ -472,7 +531,7 @@ export default function BankActivityPage() {
             aria-label="Filter by status"
             value={status}
             onChange={(e) => setStatus(e.target.value as BankTransactionStatusValue | "")}
-            className="h-9 rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-800"
+            className="h-9 w-full min-w-0 rounded-md border border-slate-300 bg-white px-2.5 text-xs text-slate-800"
           >
             <option value="">All Statuses</option>
             {BANK_TRANSACTION_STATUSES.map((s) => (
@@ -481,9 +540,21 @@ export default function BankActivityPage() {
               </option>
             ))}
           </select>
-          <div className="flex gap-2">
-            <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="From date" />
-            <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} aria-label="To date" />
+          <div className="flex min-w-0 gap-2">
+            <Input
+              type="date"
+              className="min-w-0 flex-1"
+              value={from}
+              onChange={(e) => setFrom(e.target.value)}
+              aria-label="From date"
+            />
+            <Input
+              type="date"
+              className="min-w-0 flex-1"
+              value={to}
+              onChange={(e) => setTo(e.target.value)}
+              aria-label="To date"
+            />
           </div>
         </div>
 
@@ -525,6 +596,7 @@ export default function BankActivityPage() {
         isLoading={transactions.isLoading}
         error={transactions.isError ? getApiErrorMessage(transactions.error) : null}
         emptyMessage="No bank feed activity matches the active filters."
+        renderMobileCard={renderMobileCard}
         hasNextPage={Boolean(transactions.data?.pageInfo.hasNextPage)}
         hasPreviousPage={paging.hasPreviousPage}
         onNext={() => paging.goNext(transactions.data?.pageInfo.nextCursor)}

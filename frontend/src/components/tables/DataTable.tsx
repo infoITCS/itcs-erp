@@ -16,6 +16,7 @@ interface DataTableProps<T> {
   isLoading?: boolean;
   error?: string | null;
   emptyMessage: string;
+  renderMobileCard?: (row: T) => ReactNode;
   hasNextPage?: boolean;
   hasPreviousPage?: boolean;
   onNext?: () => void;
@@ -39,6 +40,7 @@ export function DataTable<T>({
   isLoading = false,
   error = null,
   emptyMessage,
+  renderMobileCard,
   hasNextPage = false,
   hasPreviousPage = false,
   onNext,
@@ -56,7 +58,31 @@ export function DataTable<T>({
 
   return (
     <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
-      <div className="overflow-x-auto">
+      {renderMobileCard ? (
+        <div className="divide-y divide-slate-100 lg:hidden">
+          {isLoading ? <LoadingState label="Loading records…" /> : null}
+          {!isLoading && error ? (
+            <ErrorState message={error} onRetry={onRetry} backTo={backTo} backLabel="Back to list" />
+          ) : null}
+          {!isLoading && !error && rows.length === 0 ? (
+            <EmptyState
+              title="No matching records"
+              description={emptyMessage}
+              onClear={onClearFilters}
+              backTo={backTo}
+              backLabel="Back to list"
+            />
+          ) : null}
+          {!isLoading && !error
+            ? rows.map((row) => (
+                <div key={getRowId(row)} className="px-4 py-3.5">
+                  {renderMobileCard(row)}
+                </div>
+              ))
+            : null}
+        </div>
+      ) : null}
+      <div className={renderMobileCard ? "hidden overflow-x-auto lg:block" : "overflow-x-auto"}>
         <table className="w-full border-collapse text-left text-sm">
           <thead className="bg-slate-50 text-slate-500">
             <tr>
