@@ -19,6 +19,7 @@ export const DOCUMENT_PREFIX: Record<DocumentType | PurchasingDocumentType, stri
   TENDER: "TND",
   PAYMENT: "PAY",
   RENEWAL: "RN",
+  TASK: "TSK",
   CUSTOMER: "CUS",
   PRODUCT: "PRD",
   RESELLER: "RSL",

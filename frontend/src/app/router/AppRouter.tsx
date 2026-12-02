@@ -22,6 +22,10 @@ const TenderFormPage = lazy(() => import("@/features/tenders/form-page.tsx"));
 const TenderDetailPage = lazy(() => import("@/features/tenders/detail-page.tsx"));
 const ProjectFormPage = lazy(() => import("@/features/projects/form-page.tsx"));
 const ProjectDetailPage = lazy(() => import("@/features/projects/detail-page.tsx"));
+const TaskFormPage = lazy(() => import("@/features/tasks/form-page.tsx"));
+const TaskDetailPage = lazy(() => import("@/features/tasks/detail-page.tsx"));
+const RenewalFormPage = lazy(() => import("@/features/renewals/form-page.tsx"));
+const RenewalDetailPage = lazy(() => import("@/features/renewals/detail-page.tsx"));
 const QuoteFormPage = lazy(() => import("@/features/quotes/form-page.tsx"));
 const QuoteDetailPage = lazy(() => import("@/features/quotes/detail-page.tsx"));
 const SalesOrderFormPage = lazy(() => import("@/features/sales-orders/form-page.tsx"));
@@ -302,6 +306,66 @@ export function AppRouter() {
                 <Suspense fallback={<PageLoading />}>
                   <RequirePermission permission="projects:read">
                     <ProjectDetailPage />
+                  </RequirePermission>
+                </Suspense>
+              }
+            />
+            <Route
+              path="/tasks/new"
+              element={
+                <Suspense fallback={<PageLoading />}>
+                  <RequirePermission permission="tasks:create">
+                    <TaskFormPage />
+                  </RequirePermission>
+                </Suspense>
+              }
+            />
+            <Route
+              path="/tasks/:id/edit"
+              element={
+                <Suspense fallback={<PageLoading />}>
+                  <RequirePermission permission="tasks:update">
+                    <TaskFormPage />
+                  </RequirePermission>
+                </Suspense>
+              }
+            />
+            <Route
+              path="/tasks/:id"
+              element={
+                <Suspense fallback={<PageLoading />}>
+                  <RequirePermission permission="tasks:read">
+                    <TaskDetailPage />
+                  </RequirePermission>
+                </Suspense>
+              }
+            />
+            <Route
+              path="/renewals/new"
+              element={
+                <Suspense fallback={<PageLoading />}>
+                  <RequirePermission permission="renewals:create">
+                    <RenewalFormPage />
+                  </RequirePermission>
+                </Suspense>
+              }
+            />
+            <Route
+              path="/renewals/:id/edit"
+              element={
+                <Suspense fallback={<PageLoading />}>
+                  <RequirePermission permission="renewals:update">
+                    <RenewalFormPage />
+                  </RequirePermission>
+                </Suspense>
+              }
+            />
+            <Route
+              path="/renewals/:id"
+              element={
+                <Suspense fallback={<PageLoading />}>
+                  <RequirePermission permission="renewals:read">
+                    <RenewalDetailPage />
                   </RequirePermission>
                 </Suspense>
               }

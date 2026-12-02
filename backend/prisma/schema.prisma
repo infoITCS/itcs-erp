@@ -223,6 +223,7 @@ enum DocumentType {
   TENDER
   PAYMENT
   RENEWAL
+  TASK
   CUSTOMER
   PRODUCT
   RESELLER
@@ -258,6 +259,59 @@ enum BillingMode {
   RETAINER
 
   @@map("billing_mode")
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  BLOCKED
+  DONE
+  CANCELLED
+
+  @@map("task_status")
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+
+  @@map("task_priority")
+}
+
+enum RenewalType {
+  SUBSCRIPTION
+  LICENSE
+  CONTRACT
+  MAINTENANCE
+  SUPPORT
+  WARRANTY
+  OTHER
+
+  @@map("renewal_type")
+}
+
+enum RenewalStatus {
+  DRAFT
+  ACTIVE
+  RENEWED
+  EXPIRED
+  CANCELLED
+
+  @@map("renewal_status")
+}
+
+enum RenewalBillingCycle {
+  MONTHLY
+  QUARTERLY
+  SEMI_ANNUAL
+  ANNUAL
+  BIENNIAL
+  TRIENNIAL
+  ONE_TIME
+
+  @@map("renewal_billing_cycle")
 }
 
 enum LeadStatus {
@@ -2105,6 +2159,81 @@ model Project {
   @@index([organizationId, customerId, createdAt])
   @@index([organizationId, ownerUserId, status])
   @@map("projects")
+}
+
+/// Operational work item. Links to a customer, contact, and project through
+/// scalar ids (like Project) so the delivery pipeline stays lightweight.
+model Task {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  taskNumber     String       @map("task_number") @db.VarChar(32)
+  title          String       @db.VarChar(200)
+  description    String?      @db.VarChar(4000)
+  status         TaskStatus   @default(TODO)
+  priority       TaskPriority @default(MEDIUM)
+  assignedUserId String       @map("assigned_user_id") @db.Uuid
+  customerId     String?      @map("customer_id") @db.Uuid
+  contactId      String?      @map("contact_id") @db.Uuid
+  projectId      String?      @map("project_id") @db.Uuid
+  startDate      DateTime?    @map("start_date") @db.Date
+  dueDate        DateTime?    @map("due_date") @db.Date
+  completedAt    DateTime?    @map("completed_at") @db.Timestamptz(6)
+  createdById    String       @map("created_by_id") @db.Uuid
+  updatedById    String       @map("updated_by_id") @db.Uuid
+  deletedAt      DateTime?    @map("deleted_at") @db.Timestamptz(6)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([organizationId, taskNumber])
+  @@index([organizationId, createdAt, id])
+  @@index([organizationId, status, createdAt])
+  @@index([organizationId, assignedUserId, status])
+  @@index([organizationId, customerId, createdAt])
+  @@index([organizationId, projectId, status])
+  @@index([organizationId, dueDate])
+  @@map("tasks")
+}
+
+/// Recurring commercial agreement tracked through its expiry and renewal.
+/// Numeric columns mirror sales documents; ids link out to the wider ERP.
+model Renewal {
+  id             String              @id @default(uuid()) @db.Uuid
+  organizationId String              @map("organization_id") @db.Uuid
+  renewalNumber  String              @map("renewal_number") @db.VarChar(32)
+  title          String              @db.VarChar(200)
+  description    String?             @db.VarChar(4000)
+  type           RenewalType         @default(SUBSCRIPTION)
+  status         RenewalStatus       @default(DRAFT)
+  customerId     String              @map("customer_id") @db.Uuid
+  contactId      String?             @map("contact_id") @db.Uuid
+  projectId      String?             @map("project_id") @db.Uuid
+  productId      String?             @map("product_id") @db.Uuid
+  invoiceId      String?             @map("invoice_id") @db.Uuid
+  ownerUserId    String              @map("owner_user_id") @db.Uuid
+  currencyCode   String              @map("currency_code") @db.Char(3)
+  quantity       Decimal             @default(1) @db.Decimal(19, 4)
+  unitPrice      Decimal             @default(0) @map("unit_price") @db.Decimal(19, 4)
+  totalValue     Decimal             @default(0) @map("total_value") @db.Decimal(19, 4)
+  billingCycle   RenewalBillingCycle @default(ANNUAL) @map("billing_cycle")
+  startDate      DateTime            @map("start_date") @db.Date
+  expiryDate     DateTime            @map("expiry_date") @db.Date
+  noticeDays     Int                 @default(30) @map("notice_days")
+  autoRenew      Boolean             @default(false) @map("auto_renew")
+  lastRenewedAt  DateTime?           @map("last_renewed_at") @db.Timestamptz(6)
+  createdById    String              @map("created_by_id") @db.Uuid
+  updatedById    String              @map("updated_by_id") @db.Uuid
+  deletedAt      DateTime?           @map("deleted_at") @db.Timestamptz(6)
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@unique([organizationId, renewalNumber])
+  @@index([organizationId, createdAt, id])
+  @@index([organizationId, status, createdAt])
+  @@index([organizationId, customerId, createdAt])
+  @@index([organizationId, ownerUserId, status])
+  @@index([organizationId, expiryDate])
+  @@index([organizationId, projectId])
+  @@map("renewals")
 }
 
 model Vendor {
