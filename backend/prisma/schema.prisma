@@ -2236,6 +2236,32 @@ model Renewal {
   @@map("renewals")
 }
 
+model PricingCalculation {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  name           String    @db.VarChar(200)
+  customerId     String?   @map("customer_id") @db.Uuid
+  contactId      String?   @map("contact_id") @db.Uuid
+  opportunityId  String?   @map("opportunity_id") @db.Uuid
+  ownerUserId    String    @map("owner_user_id") @db.Uuid
+  currencyCode   String    @map("currency_code") @db.Char(3)
+  settings       Json
+  lines          Json
+  summary        Json
+  notes          String?   @db.VarChar(4000)
+  quoteId        String?   @map("quote_id") @db.Uuid
+  createdById    String    @map("created_by_id") @db.Uuid
+  updatedById    String    @map("updated_by_id") @db.Uuid
+  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([organizationId, createdAt, id])
+  @@index([organizationId, customerId, createdAt])
+  @@index([organizationId, ownerUserId, createdAt])
+  @@map("pricing_calculations")
+}
+
 model Vendor {
   id                 String       @id @default(uuid()) @db.Uuid
   organizationId     String       @map("organization_id") @db.Uuid

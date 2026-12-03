@@ -1,9 +1,15 @@
-import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/Button.tsx";
+import { getQuoteFormOptions } from "@/features/quotes/api.ts";
+import type { ProductOption } from "@/features/sales/shared.tsx";
+import { getApiErrorMessage } from "@/utils/api-error.ts";
 import { CalculatorSettingsDrawer, type SettingsTab } from "./CalculatorSettingsDrawer.tsx";
 import { CreateQuoteModal } from "./CreateQuoteModal.tsx";
 import { KiborRatesModal } from "./KiborRatesModal.tsx";
+import { ProductCombobox, type ProductSelection } from "./ProductCombobox.tsx";
+import { SaveCalculationModal, type SaveCalculationInput } from "./SaveCalculationModal.tsx";
 import {
   DEFAULT_SETTINGS,
   GST_PRESETS,
@@ -11,6 +17,7 @@ import {
   WHT_PRESETS,
   calculatePricing,
 } from "./calculator-logic.ts";
+import { getPricing, savePricing, updatePricing, type PricingCalculation } from "./api.ts";
 import type {
   CalculatedLineItem,
   CalculatorSettings,
@@ -27,6 +34,17 @@ export default function PricingCalculatorPage() {
   const [isKiborOpen, setIsKiborOpen] = useState(false);
   const [isCreateQuoteOpen, setIsCreateQuoteOpen] = useState(false);
   const [copiedQuote, setCopiedQuote] = useState(false);
+  const [currentId, setCurrentId] = useState<string | null>(null);
+  const [currentName, setCurrentName] = useState("");
+  const [currentCustomerId, setCurrentCustomerId] = useState<string | null>(null);
+  const [currentNotes, setCurrentNotes] = useState<string | null>(null);
+  const [isSaveOpen, setIsSaveOpen] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const loadId = searchParams.get("load");
+  const appliedLoadRef = useRef<string | null>(null);
 
   const openSettingsOnTab = (tab: SettingsTab) => {
     setSettingsTab(tab);
@@ -37,6 +55,119 @@ export default function PricingCalculatorPage() {
   const { calculatedItems, summary } = useMemo(() => {
     return calculatePricing(items, settings);
   }, [items, settings]);
+
+  const formOptions = useQuery({
+    queryKey: ["quotes", "form-options"],
+    queryFn: getQuoteFormOptions,
+  });
+  const productOptions = formOptions.data?.products ?? [];
+  const customers = formOptions.data?.customers ?? [];
+  const customItemNames = [...new Set(items.map((item) => item.name.trim()).filter(Boolean))].filter(
+    (name) => !productOptions.some((product) => product.name.toLowerCase() === name.toLowerCase()),
+  );
+
+  const loadQuery = useQuery({
+    queryKey: ["pricing", "load", loadId],
+    queryFn: () => getPricing(loadId as string),
+    enabled: Boolean(loadId),
+  });
+
+  const showToast = (message: string) => {
+    setToast(message);
+    window.setTimeout(() => setToast(null), 3000);
+  };
+
+  const buildPayload = (input: SaveCalculationInput) => ({
+    name: input.name,
+    customerId: input.customerId,
+    notes: input.notes,
+    currencyCode: "PKR",
+    settings,
+    lines: items,
+    summary,
+  });
+
+  const applySavedRecord = (record: PricingCalculation) => {
+    setItems(Array.isArray(record.lines) ? record.lines : []);
+    setSettings({ ...DEFAULT_SETTINGS, ...record.settings });
+    setCurrentId(record.id);
+    setCurrentName(record.name);
+    setCurrentCustomerId(record.customerId);
+    setCurrentNotes(record.notes);
+  };
+
+  useEffect(() => {
+    if (!loadId) {
+      appliedLoadRef.current = null;
+      return;
+    }
+    const record = loadQuery.data;
+    if (!record || appliedLoadRef.current === record.id) {
+      return;
+    }
+    appliedLoadRef.current = record.id;
+    applySavedRecord(record);
+    showToast(`Loaded "${record.name}".`);
+    setSearchParams({}, { replace: true });
+  }, [loadId, loadQuery.data, applySavedRecord, showToast, setSearchParams]);
+
+  const saveMutation = useMutation({
+    mutationFn: (input: SaveCalculationInput) =>
+      currentId ? updatePricing(currentId, buildPayload(input)) : savePricing(buildPayload(input)),
+    onSuccess: (record) => {
+      setCurrentId(record.id);
+      setCurrentName(record.name);
+      setCurrentCustomerId(record.customerId);
+      setCurrentNotes(record.notes);
+      setIsSaveOpen(false);
+      setSaveError(null);
+      queryClient.invalidateQueries({ queryKey: ["pricing"] });
+      showToast(currentId ? "Pricing calculation updated." : "Pricing calculation saved.");
+    },
+    onError: (error) => setSaveError(getApiErrorMessage(error)),
+  });
+
+  const handleSave = (input: SaveCalculationInput) => {
+    setSaveError(null);
+    saveMutation.mutate(input);
+  };
+
+  const handleProductSelect = (id: string, selection: ProductSelection) => {
+    const product: ProductOption | null = selection.product;
+    setItems((prev) =>
+      prev.map((item) => {
+        if (item.id !== id) {
+          return item;
+        }
+        if (!product) {
+          return { ...item, name: selection.name, productId: undefined };
+        }
+        const price =
+          product.currentPrice !== null && product.currentPrice !== undefined && product.currentPriceCurrency === "PKR"
+            ? Number(product.currentPrice)
+            : Number.NaN;
+        const taxRate = Number(product.taxRate);
+        const gstLabel = Number.isFinite(taxRate) ? `Sales Tax on Goods (GST-${taxRate.toFixed(0)}%)` : null;
+        const gstPreset = gstLabel ? GST_PRESETS.find((preset) => preset.label === gstLabel) : undefined;
+
+        return {
+          ...item,
+          name: selection.name,
+          productId: product.id,
+          enteredUnitCost: Number.isFinite(price) ? price : item.enteredUnitCost,
+          gst: gstPreset ? gstPreset.label : item.gst,
+          gstRate: gstPreset ? gstPreset.rate : item.gstRate,
+        };
+      }),
+    );
+  };
+
+  const resetSavedState = () => {
+    setCurrentId(null);
+    setCurrentName("");
+    setCurrentCustomerId(null);
+    setCurrentNotes(null);
+  };
 
   const activeItemsCount = calculatedItems.filter((i) => i.qty > 0).length;
 
@@ -82,10 +213,12 @@ export default function PricingCalculatorPage() {
   const handleLoadSampleData = () => {
     setItems(SAMPLE_LINE_ITEMS);
     setSettings(DEFAULT_SETTINGS);
+    resetSavedState();
   };
 
   const handleClearItems = () => {
     setItems([]);
+    resetSavedState();
   };
 
   const handleExportCsv = () => {
@@ -243,6 +376,11 @@ Financing Period: ${Math.max(0, settings.customerPaymentTerm - settings.vendorPa
             High-precision commercial CPQ engine: working capital cost, tender guarantees (PG/EM joint linear solver), 
             provincial sales taxes (SST, PST, ICT, KPPRA, BRA), and multi-currency exchange rates.
           </p>
+          {currentName ? (
+            <p className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800">
+              Editing saved calculation: {currentName}
+            </p>
+          ) : null}
         </div>
 
         {/* Header Action Center */}
@@ -274,6 +412,30 @@ Financing Period: ${Math.max(0, settings.customerPaymentTerm - settings.vendorPa
             </svg>
             Calculator Settings
           </Button>
+
+          <Button
+            variant="secondary"
+            onClick={() => setIsSaveOpen(true)}
+            disabled={items.length === 0}
+            className="h-10 gap-2 text-xs font-bold shadow-sm"
+          >
+            <svg className="h-4 w-4 text-slate-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+              <polyline points="17 21 17 13 7 13 7 21" />
+              <polyline points="7 3 7 8 15 8" />
+            </svg>
+            {currentId ? "Save Changes" : "Save Calculation"}
+          </Button>
+
+          <Link
+            to="/pricing-calculations"
+            className="flex h-10 items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-xs font-bold text-slate-700 shadow-sm transition hover:bg-slate-50"
+          >
+            <svg className="h-4 w-4 text-slate-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+            </svg>
+            Manage Saved
+          </Link>
 
           {/* PRIMARY CALL TO ACTION: CREATE QUOTATION */}
           <Button
@@ -729,12 +891,17 @@ Financing Period: ${Math.max(0, settings.customerPaymentTerm - settings.vendorPa
 
                     {/* Item Name */}
                     <td className="px-3 py-2.5">
-                      <input
-                        type="text"
+                      <ProductCombobox
                         value={item.name}
-                        onChange={(e) => handleUpdateItem(item.id, { name: e.target.value })}
-                        className="h-8 w-full rounded-lg border border-transparent px-2 text-xs font-semibold text-slate-900 hover:border-slate-300 focus:border-brand-500 focus:bg-white focus:outline-none transition"
+                        products={productOptions}
+                        customNames={customItemNames}
+                        onChange={(selection) => handleProductSelect(item.id, selection)}
                       />
+                      {item.productId ? (
+                        <span className="ml-2 mt-1 inline-block rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                          Linked product
+                        </span>
+                      ) : null}
                     </td>
 
                     {/* Cost Basis */}
@@ -997,6 +1164,28 @@ Financing Period: ${Math.max(0, settings.customerPaymentTerm - settings.vendorPa
         totalExclGst={summary.overallTotalExclGstPkr}
         totalGst={summary.totalGstPkr}
       />
+
+      <SaveCalculationModal
+        open={isSaveOpen}
+        busy={saveMutation.isPending}
+        defaultName={currentName || `Pricing ${new Date().toISOString().slice(0, 10)}`}
+        defaultCustomerId={currentCustomerId}
+        defaultNotes={currentNotes}
+        customers={customers}
+        error={saveError}
+        isUpdate={currentId !== null}
+        onClose={() => {
+          setSaveError(null);
+          setIsSaveOpen(false);
+        }}
+        onSave={handleSave}
+      />
+
+      {toast ? (
+        <div className="fixed bottom-4 right-4 z-50 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-lg">
+          {toast}
+        </div>
+      ) : null}
     </section>
   );
 }

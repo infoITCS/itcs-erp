@@ -7,6 +7,7 @@ export type GstRegion =
   | "Punjab Services Tax (PST-5%)"
   | "Federal Services Tax (ICT-15%)"
   | "Sales Tax on Goods (GST-18%)"
+  | "Sales Tax on Laptops/Desktops (GST-10%)"
   | "KP Services Tax (KPPRA-15%)"
   | "Balochistan (BRA-15%)"
   | "Exempt / Zero-Rated (0%)";
@@ -47,6 +48,7 @@ export interface CalculatorSettings {
 
 export interface LineItem {
   id: string;
+  productId?: string;
   name: string;
   enteredUnitCost: number;
   costBasis: CostBasis;

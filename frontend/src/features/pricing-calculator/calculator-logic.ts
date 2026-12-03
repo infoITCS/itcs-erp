@@ -41,6 +41,7 @@ export const GST_PRESETS: Array<{ label: string; rate: number }> = [
   { label: "Punjab Services Tax (PST-5%)", rate: 0.05 },
   { label: "Federal Services Tax (ICT-15%)", rate: 0.15 },
   { label: "Sales Tax on Goods (GST-18%)", rate: 0.18 },
+  { label: "Sales Tax on Laptops/Desktops (GST-10%)", rate: 0.1 },
   { label: "KP Services Tax (KPPRA-15%)", rate: 0.15 },
   { label: "Balochistan Services Tax (BRA-15%)", rate: 0.15 },
   { label: "Exempt / Zero-Rated (0%)", rate: 0.0 },

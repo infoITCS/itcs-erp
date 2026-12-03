@@ -89,6 +89,13 @@ export const navItems: NavItem[] = [
     page: lazy(() => import("@/features/pricing-calculator/index.tsx")),
   },
   {
+    path: "/pricing-calculations",
+    label: "Pricing Calculations",
+    group: "Sales",
+    permission: "quotes:read",
+    page: lazy(() => import("@/features/pricing-calculator/management-page.tsx")),
+  },
+  {
     path: "/sales-orders",
     label: "Sales Orders",
     group: "Sales",

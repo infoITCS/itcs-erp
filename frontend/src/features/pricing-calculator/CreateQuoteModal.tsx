@@ -44,10 +44,16 @@ export function CreateQuoteModal({
   });
 
   const [customerId, setCustomerId] = useState("");
+  const [ownerUserId, setOwnerUserId] = useState("");
+  const [currencyCode, setCurrencyCode] = useState("PKR");
+  const [customerReference, setCustomerReference] = useState("");
   const [paymentTermId, setPaymentTermId] = useState("");
   const [issueDate, setIssueDate] = useState(today());
   const [validUntil, setValidUntil] = useState(addDays(30));
   const [notes, setNotes] = useState("- Prices are inclusive of all applicable taxes (WHT & GST).\n- Quote generated from Enterprise Sales Pricing Calculator.");
+  const [terms, setTerms] = useState(
+    "1. Payment as per agreed credit terms.\n2. Prices valid until the quote expiry date.\n3. Delivery timeline confirmed at order acceptance.",
+  );
   const [priceMode, setPriceMode] = useState<"incl_gst" | "excl_gst">("incl_gst");
   const [error, setError] = useState<string | null>(null);
 
@@ -65,6 +71,7 @@ export function CreateQuoteModal({
               : item.unitSellingPriceExclGst;
           const gstRateForLine = priceMode === "incl_gst" ? item.gstRate : 0;
           return {
+            productId: item.productId,
             productName: item.name,
             description: `Type: ${item.type} | GST: ${item.gst} | Cost basis: ${item.costBasis}`,
             unitOfMeasure: "unit",
@@ -77,11 +84,14 @@ export function CreateQuoteModal({
 
       return createQuote({
         customerId,
+        ownerUserId: ownerUserId || undefined,
         issueDate: issueDate || undefined,
         validUntil: validUntil || undefined,
+        customerReference: customerReference || undefined,
+        currencyCode: currencyCode || undefined,
         paymentTermId: paymentTermId || undefined,
-        currencyCode: "PKR",
         notes: notes || undefined,
+        terms: terms || undefined,
         lines,
       });
     },
@@ -96,6 +106,7 @@ export function CreateQuoteModal({
     setCustomerId(id);
     const c = formOptions.data?.customers.find((x) => x.id === id);
     if (c?.paymentTermId) setPaymentTermId(c.paymentTermId);
+    if (c?.currencyCode) setCurrencyCode((current) => (current === "PKR" ? c.currencyCode : current));
   }
 
   function handleClose() {
@@ -280,6 +291,55 @@ export function CreateQuoteModal({
               )}
             </div>
 
+            {/* Owner */}
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700" htmlFor="qcm-owner">
+                Owner
+              </label>
+              {formOptions.isLoading ? (
+                <div className="h-9 animate-pulse rounded-lg bg-slate-100" />
+              ) : (
+                <select
+                  id="qcm-owner"
+                  className="h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
+                  value={ownerUserId}
+                  onChange={(e) => setOwnerUserId(e.target.value)}
+                >
+                  <option value="">- Current user -</option>
+                  {(formOptions.data?.owners ?? []).map((owner) => (
+                    <option key={owner.id} value={owner.id}>
+                      {owner.firstName} {owner.lastName}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            {/* Currency */}
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700" htmlFor="qcm-currency">
+                Currency
+              </label>
+              {formOptions.isLoading ? (
+                <div className="h-9 animate-pulse rounded-lg bg-slate-100" />
+              ) : (
+                <select
+                  id="qcm-currency"
+                  className="h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
+                  value={currencyCode}
+                  onChange={(e) => setCurrencyCode(e.target.value)}
+                >
+                  {(formOptions.data?.currencies ?? []).map((currency) => (
+                    <option key={currency.code} value={currency.code}>
+                      {currency.code}
+                      {currency.name ? ` - ${currency.name}` : ""}
+                    </option>
+                  ))}
+                  {(formOptions.data?.currencies ?? []).length === 0 ? <option value="PKR">PKR</option> : null}
+                </select>
+              )}
+            </div>
+
             {/* Issue Date */}
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-slate-700" htmlFor="qcm-issue">
@@ -330,6 +390,20 @@ export function CreateQuoteModal({
               )}
             </div>
 
+            {/* Customer Reference */}
+            <div className="sm:col-span-2">
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700" htmlFor="qcm-ref">
+                Customer Reference
+              </label>
+              <Input
+                id="qcm-ref"
+                maxLength={120}
+                placeholder="Customer PO / reference number"
+                value={customerReference}
+                onChange={(e) => setCustomerReference(e.target.value)}
+              />
+            </div>
+
             {/* Notes */}
             <div className="sm:col-span-2">
               <label className="mb-1.5 block text-xs font-semibold text-slate-700" htmlFor="qcm-notes">
@@ -341,6 +415,21 @@ export function CreateQuoteModal({
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
+              />
+            </div>
+
+            {/* Terms */}
+            <div className="sm:col-span-2">
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700" htmlFor="qcm-terms">
+                Terms &amp; Conditions
+              </label>
+              <textarea
+                id="qcm-terms"
+                rows={3}
+                maxLength={4000}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
+                value={terms}
+                onChange={(e) => setTerms(e.target.value)}
               />
             </div>
           </div>
