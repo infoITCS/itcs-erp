@@ -119,22 +119,25 @@ export function PrintableDocument({
       : `Sales Tax on Services`);
 
   return (
-    <div className="print-document-container mx-auto w-full max-w-[850px] bg-white p-8 sm:p-12 text-slate-900 font-sans shadow-sm rounded-xl print:shadow-none print:rounded-none print:p-0 print:m-0 print:max-w-none">
+    <div
+      className="print-document-container mx-auto w-full max-w-[850px] rounded-xl bg-white p-5 text-slate-900 shadow-sm sm:p-8 lg:p-12 print:m-0 print:max-w-none print:rounded-none print:p-0 print:shadow-none"
+      style={{ fontFamily: t.fontFamily || undefined }}
+    >
       {/* ── TOP HEADER ── */}
-      <header className="flex items-start justify-between border-b border-slate-200 pb-6 print:border-slate-300">
-        <div>
-          <CompanyLogo logoUrl={t.logoUrl} tagline={t.tagline} className="h-16" />
+      <header className="flex flex-col gap-4 border-b border-slate-200 pb-5 sm:flex-row sm:items-start sm:justify-between sm:pb-6 print:border-slate-300">
+        <div className="min-w-0">
+          <CompanyLogo logoUrl={t.logoUrl} tagline={t.tagline} className="h-12 sm:h-16" />
         </div>
-        <div className="text-right">
-          <h1 className="text-3xl font-black uppercase tracking-tight text-slate-950 sm:text-4xl">
+        <div className="min-w-0 sm:text-right">
+          <h1 className="text-2xl font-black uppercase tracking-tight text-slate-950 sm:text-3xl lg:text-4xl">
             {type}
           </h1>
-          <p className="mt-1 font-mono text-sm font-semibold text-slate-800">
+          <p className="mt-1 break-all font-mono text-sm font-semibold text-slate-800">
             no. {documentNumber}
           </p>
-          <p className="mt-1 text-xs text-slate-600 font-medium">{date}</p>
+          <p className="mt-1 text-xs font-medium text-slate-600">{date}</p>
           {validUntilOrDueDate ? (
-            <p className="text-xs text-slate-600 font-medium">
+            <p className="text-xs font-medium text-slate-600">
               {type === "QUOTE" ? "Expires on" : "Due date:"} {validUntilOrDueDate}
             </p>
           ) : null}
@@ -145,8 +148,8 @@ export function PrintableDocument({
       </header>
 
       {/* ── COMPANY & CONTACT INFO ── */}
-      <div className="mt-6 text-xs leading-relaxed text-slate-700">
-        <h2 className="text-sm font-bold text-slate-950">{t.companyName}</h2>
+      <div className="mt-5 break-words text-xs leading-relaxed text-slate-700 sm:mt-6">
+        <h2 className="text-sm font-bold tracking-tight text-slate-950">{t.companyName}</h2>
         {t.addressLine1 ? <p>{t.addressLine1}</p> : null}
         {t.addressLine2 ? <p>{t.addressLine2}</p> : null}
         {t.cityPostal ? <p>{t.cityPostal}</p> : null}
@@ -176,7 +179,7 @@ export function PrintableDocument({
       </div>
 
       {/* ── BILLING & SHIPPING ADDRESSES ── */}
-      <div className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 text-xs leading-relaxed border-t border-slate-100 pt-6">
+      <div className="mt-6 grid grid-cols-1 gap-5 border-t border-slate-100 pt-5 text-xs leading-relaxed sm:mt-8 sm:grid-cols-2 sm:gap-6 sm:pt-6">
         {/* Billing Address */}
         <div>
           <h3 className="font-bold text-slate-950 uppercase tracking-wider text-[11px] pb-1 border-b border-slate-200">
@@ -226,15 +229,15 @@ export function PrintableDocument({
       </div>
 
       {/* ── LINE ITEMS TABLE ── */}
-      <div className="mt-8 overflow-hidden rounded-lg border border-slate-200 print:border-slate-300">
-        <table className="w-full text-left text-xs">
+      <div className="mt-6 overflow-x-auto rounded-lg border border-slate-200 sm:mt-8 print:border-slate-300">
+        <table className="w-full min-w-[480px] text-left text-xs">
           <thead className="border-b border-slate-200 bg-slate-50 font-bold text-slate-700 print:bg-slate-100">
             <tr>
-              <th className="px-4 py-3 min-w-[280px]">Item name &amp; description</th>
-              <th className="px-3 py-3 text-center w-20">Taxable</th>
-              <th className="px-3 py-3 text-center w-16">Qty.</th>
-              <th className="px-4 py-3 text-right min-w-[130px]">Unit price</th>
-              <th className="px-4 py-3 text-right min-w-[130px]">Amount</th>
+              <th className="min-w-[220px] px-3 py-2.5 sm:px-4 sm:py-3">Item name &amp; description</th>
+              <th className="hidden w-20 px-3 py-2.5 text-center sm:table-cell sm:py-3">Taxable</th>
+              <th className="w-12 px-2 py-2.5 text-center sm:w-16 sm:px-3 sm:py-3">Qty.</th>
+              <th className="min-w-[95px] px-3 py-2.5 text-right sm:min-w-[130px] sm:px-4 sm:py-3">Unit price</th>
+              <th className="min-w-[95px] px-3 py-2.5 text-right sm:min-w-[130px] sm:px-4 sm:py-3">Amount</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 font-normal">
@@ -247,25 +250,25 @@ export function PrintableDocument({
             ) : null}
             {lines.map((line, idx) => (
               <tr key={line.id || idx} className="hover:bg-slate-50/50">
-                <td className="px-4 py-3.5">
-                  <p className="font-bold text-slate-950 text-xs">{line.name}</p>
+                <td className="px-3 py-3 sm:px-4 sm:py-3.5">
+                  <p className="text-xs font-bold text-slate-950">{line.name}</p>
                   {line.description ? (
-                    <p className="mt-1 text-[11px] text-slate-600 leading-snug whitespace-pre-line">
+                    <p className="mt-1 whitespace-pre-line text-[11px] leading-snug text-slate-600">
                       {line.description}
                     </p>
                   ) : null}
                 </td>
-                <td className="px-3 py-3.5 text-center font-bold text-slate-700">
-                  {line.taxable !== false ? "✓" : "—"}
+                <td className="hidden px-3 py-3 text-center font-bold text-slate-700 sm:table-cell sm:py-3.5">
+                  {line.taxable !== false ? "Yes" : "No"}
                 </td>
-                <td className="px-3 py-3.5 text-center font-bold text-slate-900">
+                <td className="px-2 py-3 text-center font-bold text-slate-900 sm:px-3 sm:py-3.5">
                   {line.qty}
                 </td>
-                <td className="px-4 py-3.5 text-right font-mono text-slate-800">
+                <td className="whitespace-nowrap px-3 py-3 text-right font-mono text-slate-800 sm:px-4 sm:py-3.5">
                   {formatMoney(line.unitPrice)}
-                  {line.unit ? <span className="text-[10px] text-slate-500 font-sans ml-1">{line.unit}</span> : ""}
+                  {line.unit ? <span className="ml-1 text-[10px] text-slate-500">{line.unit}</span> : ""}
                 </td>
-                <td className="px-4 py-3.5 text-right font-mono font-bold text-slate-950">
+                <td className="whitespace-nowrap px-3 py-3 text-right font-mono font-bold text-slate-950 sm:px-4 sm:py-3.5">
                   {formatMoney(line.amount)}
                 </td>
               </tr>
@@ -275,7 +278,7 @@ export function PrintableDocument({
       </div>
 
       {/* ── TOTALS SECTION ── */}
-      <div className="mt-6 flex justify-end">
+      <div className="mt-5 flex justify-end sm:mt-6">
         <div className="w-full max-w-sm space-y-2 text-xs">
           <div className="flex justify-between py-1 border-b border-slate-100">
             <span className="font-semibold text-slate-700">Subtotal</span>
@@ -300,7 +303,7 @@ export function PrintableDocument({
       </div>
 
       {/* ── NOTES & PAYMENT INFORMATION ── */}
-      <div className="mt-8 grid grid-cols-1 gap-6 border-t border-slate-200 pt-6 sm:grid-cols-2 text-xs">
+      <div className="mt-6 grid grid-cols-1 gap-5 border-t border-slate-200 pt-5 text-xs sm:mt-8 sm:grid-cols-2 sm:gap-6 sm:pt-6">
         {/* Payment Info */}
         <div className="space-y-1.5 text-slate-700">
           <h3 className="font-bold text-slate-950 text-sm mb-2">Payment Information</h3>
@@ -351,7 +354,7 @@ export function PrintableDocument({
       </div>
 
       {/* ── FOOTER & TAX IDENTIFIERS ── */}
-      <footer className="mt-12 border-t border-slate-200 pt-5 text-center text-[11px] text-slate-500 print:mt-16">
+      <footer className="mt-8 break-words border-t border-slate-200 pt-4 text-center text-[10px] text-slate-500 sm:mt-12 sm:pt-5 sm:text-[11px] print:mt-16">
         <p className="font-medium text-slate-600">{t.footerDisclaimer}</p>
         <p className="mt-1 font-semibold text-slate-700">
           {t.ntn ? `NTN: ${t.ntn}` : ""}

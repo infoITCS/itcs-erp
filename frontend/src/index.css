@@ -1,8 +1,11 @@
-﻿@import "tailwindcss";
+﻿@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap");
+@import "tailwindcss";
 
 @custom-variant short (@media (max-height: 760px));
 
 @theme {
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-serif: Georgia, "Times New Roman", Times, serif;
   --color-brand-50: #f0f5ff;
   --color-brand-100: #e0ebff;
   --color-brand-200: #bfdbfe;

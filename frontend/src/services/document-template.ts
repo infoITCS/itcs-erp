@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { http } from "@/lib/http.ts";
+import type { ApiSuccess } from "@/types/api.ts";
 
 export interface DocumentTemplateSettings {
   // Company Identity
@@ -31,8 +33,30 @@ export interface DocumentTemplateSettings {
   // Terms & Disclaimers
   defaultNotes: string;
   footerDisclaimer: string;
-  currencySymbol: string; // "₨" or "PKR" or "$"
+  currencySymbol: string; // "PKR", "$" or the rupee glyph
+  fontFamily?: string;
 }
+
+export const DOCUMENT_FONT_OPTIONS = [
+  {
+    label: "Modern Sans (Inter)",
+    value: "'Inter', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif",
+  },
+  {
+    label: "Corporate Sans (Helvetica)",
+    value: "'Helvetica Neue', Arial, 'Segoe UI', sans-serif",
+  },
+  {
+    label: "Classic Serif (Georgia)",
+    value: "Georgia, 'Times New Roman', Times, serif",
+  },
+  {
+    label: "Executive Serif (Palatino)",
+    value: "'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif",
+  },
+] as const;
+
+export const DEFAULT_DOCUMENT_FONT = DOCUMENT_FONT_OPTIONS[0].value;
 
 export const DEFAULT_TEMPLATE_SETTINGS: DocumentTemplateSettings = {
   companyName: "ITCS (IT Consulting and Services)",
@@ -55,54 +79,100 @@ export const DEFAULT_TEMPLATE_SETTINGS: DocumentTemplateSettings = {
   branch: "F-7 Branch, Jinnah Super, Islamabad, Pakistan",
   defaultNotes: "- Prices are inclusive of all taxes.",
   footerDisclaimer: "Electronic document, no signature required.",
-  currencySymbol: "₨",
+  currencySymbol: "\u20A8",
+  fontFamily: DEFAULT_DOCUMENT_FONT,
 };
 
-const STORAGE_KEY = "itcs_erp_document_template_settings";
+const QUERY_KEY = ["document-template"] as const;
+const CACHE_KEY = "itcs_erp_document_template_cache";
+const LEGACY_KEY = "itcs_erp_document_template_settings";
 
-export function getDocumentTemplateSettings(): DocumentTemplateSettings {
+function readLocal(key: string): DocumentTemplateSettings | null {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return DEFAULT_TEMPLATE_SETTINGS;
-    return { ...DEFAULT_TEMPLATE_SETTINGS, ...JSON.parse(raw) };
+    const raw = localStorage.getItem(key);
+    if (!raw) {
+      return null;
+    }
+    const parsed = JSON.parse(raw) as Partial<DocumentTemplateSettings>;
+    return { ...DEFAULT_TEMPLATE_SETTINGS, ...parsed };
   } catch {
-    return DEFAULT_TEMPLATE_SETTINGS;
+    return null;
   }
 }
 
-export function saveDocumentTemplateSettings(settings: DocumentTemplateSettings): void {
+export function getCachedDocumentTemplateSettings(): DocumentTemplateSettings {
+  return readLocal(CACHE_KEY) ?? readLocal(LEGACY_KEY) ?? DEFAULT_TEMPLATE_SETTINGS;
+}
+
+function writeCache(settings: DocumentTemplateSettings): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
-    window.dispatchEvent(new Event("itcs_document_template_updated"));
-  } catch (err) {
-    console.error("Failed to persist document template settings", err);
+    localStorage.setItem(CACHE_KEY, JSON.stringify(settings));
+    localStorage.removeItem(LEGACY_KEY);
+  } catch {
+    // Cache is best-effort only; the server remains the source of truth.
   }
+}
+
+export async function fetchDocumentTemplateSettings(): Promise<DocumentTemplateSettings> {
+  try {
+    const response = await http.get<ApiSuccess<DocumentTemplateSettings | null>>(
+      "/api/v1/document-template",
+    );
+    const stored = response.data.data;
+    if (!stored) {
+      return getCachedDocumentTemplateSettings();
+    }
+    const merged = { ...DEFAULT_TEMPLATE_SETTINGS, ...stored };
+    writeCache(merged);
+    return merged;
+  } catch {
+    return getCachedDocumentTemplateSettings();
+  }
+}
+
+export async function persistDocumentTemplateSettings(
+  settings: DocumentTemplateSettings,
+): Promise<DocumentTemplateSettings> {
+  const response = await http.put<ApiSuccess<DocumentTemplateSettings | null>>(
+    "/api/v1/document-template",
+    settings,
+  );
+  const merged = { ...DEFAULT_TEMPLATE_SETTINGS, ...(response.data.data ?? settings) };
+  writeCache(merged);
+  return merged;
 }
 
 export function useDocumentTemplate(): [
   DocumentTemplateSettings,
-  (settings: DocumentTemplateSettings) => void,
-  () => void,
+  (settings: DocumentTemplateSettings) => Promise<void>,
+  () => Promise<void>,
 ] {
-  const [template, setTemplate] = useState<DocumentTemplateSettings>(getDocumentTemplateSettings);
+  const queryClient = useQueryClient();
+  const query = useQuery({
+    queryKey: QUERY_KEY,
+    queryFn: fetchDocumentTemplateSettings,
+    initialData: getCachedDocumentTemplateSettings,
+    staleTime: 60_000,
+  });
+  const save = useMutation({
+    mutationFn: persistDocumentTemplateSettings,
+    onSuccess: (saved) => {
+      queryClient.setQueryData(QUERY_KEY, saved);
+    },
+  });
+  const reset = useMutation({
+    mutationFn: () => persistDocumentTemplateSettings(DEFAULT_TEMPLATE_SETTINGS),
+    onSuccess: (saved) => {
+      queryClient.setQueryData(QUERY_KEY, saved);
+    },
+  });
 
-  useEffect(() => {
-    const handler = () => {
-      setTemplate(getDocumentTemplateSettings());
-    };
-    window.addEventListener("itcs_document_template_updated", handler);
-    return () => window.removeEventListener("itcs_document_template_updated", handler);
-  }, []);
-
-  const update = (newSettings: DocumentTemplateSettings) => {
-    saveDocumentTemplateSettings(newSettings);
-    setTemplate(newSettings);
+  const update = async (settings: DocumentTemplateSettings): Promise<void> => {
+    await save.mutateAsync(settings);
+  };
+  const resetToDefaults = async (): Promise<void> => {
+    await reset.mutateAsync();
   };
 
-  const reset = () => {
-    saveDocumentTemplateSettings(DEFAULT_TEMPLATE_SETTINGS);
-    setTemplate(DEFAULT_TEMPLATE_SETTINGS);
-  };
-
-  return [template, update, reset];
+  return [query.data ?? DEFAULT_TEMPLATE_SETTINGS, update, resetToDefaults];
 }

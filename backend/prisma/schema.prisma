@@ -598,6 +598,7 @@ model Organization {
   name                             String             @db.VarChar(200)
   status                           OrganizationStatus @default(ACTIVE)
   baseCurrencyCode                 String             @map("base_currency_code") @db.Char(3)
+  documentTemplate                 Json?              @map("document_template")
   auditLogRetentionDays            Int                @default(365) @map("audit_log_retention_days")
   purchaseQuantityTolerancePercent Decimal            @default(2) @map("purchase_quantity_tolerance_percent") @db.Decimal(7, 4)
   purchasePriceTolerancePercent    Decimal            @default(5) @map("purchase_price_tolerance_percent") @db.Decimal(7, 4)
