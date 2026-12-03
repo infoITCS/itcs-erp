@@ -97,6 +97,7 @@ export default function OpportunitiesPage() {
       queryClient.invalidateQueries({ queryKey: ["analytics"] }),
       queryClient.invalidateQueries({ queryKey: ["leads"] }),
       queryClient.invalidateQueries({ queryKey: ["customers"] }),
+      queryClient.invalidateQueries({ queryKey: ["projects"] }),
     ]);
   };
 

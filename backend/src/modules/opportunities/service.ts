@@ -276,12 +276,42 @@ export class OpportunitiesService {
       input.applyStageDefault,
     );
 
-    const updated = await this.repository.markWon(organizationId, id, actorId, probabilityPercent);
-    if (!updated) {
+    const result = await this.repository.markWon(organizationId, id, actorId, probabilityPercent, {
+      name: existing.title,
+      description: existing.description,
+      customerId: existing.customerId,
+      contactId: existing.contactId,
+      leadId: existing.leadId,
+      ownerUserId: existing.ownerUserId,
+      currencyCode: existing.currencyCode,
+      notes: existing.notes,
+      opportunityNumber: existing.opportunityNumber,
+    });
+    if (!result) {
       throw new ConflictError("The opportunity stage changed while saving. Refresh and try again.");
     }
     if (existing.leadId) {
       await this.repository.syncLeadWon(organizationId, existing.leadId, actorId, true);
+    }
+    if (result.createdProject) {
+      await this.audit.record({
+        organizationId,
+        userId: actorId,
+        action: "projects.created",
+        module: "projects",
+        entityType: "project",
+        entityId: result.createdProject.id,
+        newValues: {
+          projectId: result.createdProject.id,
+          projectNumber: result.createdProject.projectNumber,
+          name: existing.title,
+          customerId: existing.customerId,
+          opportunityId: id,
+          autoCreated: true,
+        },
+        ipAddress: meta.ipAddress,
+        userAgent: meta.userAgent,
+      });
     }
     await this.record(
       organizationId,
@@ -290,10 +320,15 @@ export class OpportunitiesService {
       "opportunity",
       id,
       meta,
-      { opportunityId: id, probabilityPercent },
+      {
+        opportunityId: id,
+        probabilityPercent,
+        projectId: result.project?.id ?? null,
+        projectNumber: result.project?.projectNumber ?? null,
+      },
       { stage: existing.stage, probabilityPercent: existing.probabilityPercent },
     );
-    return updated;
+    return result.opportunity;
   }
 
   async markLost(organizationId: string, actorId: string, id: string, input: MarkLostInput, meta: RequestMeta) {

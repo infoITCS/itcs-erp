@@ -230,7 +230,7 @@ export function OpportunityWorkspace({
           setWonTarget(null);
         }}>Mark won</Button>
       </>}>
-        <p className="text-sm leading-6 text-slate-600">The linked customer must be active. Closing will sync the linked lead to WON and lock manual stage changes.</p>
+        <p className="text-sm leading-6 text-slate-600">The linked customer must be active. Closing will sync the linked lead to WON, create a project automatically, and lock manual stage changes.</p>
       </Modal>
     </section>
   );

@@ -1,4 +1,4 @@
-import { Prisma, type CustomerLeadSource, type OpportunityStage, type PrismaClient } from "@prisma/client";
+import { DocumentType, Prisma, type CustomerLeadSource, type OpportunityStage, type PrismaClient } from "@prisma/client";
 import { BaseRepository } from "../../common/database/base-repository";
 import { ConflictError } from "../../common/errors/app-error";
 import { allocateDocumentNumberIn } from "../../common/numbering/allocate";
@@ -433,27 +433,73 @@ export class OpportunitiesRepository extends BaseRepository {
     return result.count === 1 ? this.findById(organizationId, id) : null;
   }
 
-  async markWon(organizationId: string, id: string, actorId: string, probabilityPercent: number) {
-    const now = new Date();
-    const result = await this.db.opportunity.updateMany({
-      where: {
-        id,
-        organizationId,
-        deletedAt: null,
-        stage: { in: [...OPEN_STAGES] },
-      },
-      data: {
-        stage: "WON",
-        probabilityPercent,
-        wonAt: now,
-        lostAt: null,
-        closedAt: now,
-        lostReason: null,
-        lostReasonDetail: null,
-        updatedById: actorId,
-      },
+  async markWon(
+    organizationId: string,
+    id: string,
+    actorId: string,
+    probabilityPercent: number,
+    projectInput: WonProjectData,
+  ) {
+    const result = await this.transaction(async (tx) => {
+      const now = new Date();
+      const updated = await tx.opportunity.updateMany({
+        where: {
+          id,
+          organizationId,
+          deletedAt: null,
+          stage: { in: [...OPEN_STAGES] },
+        },
+        data: {
+          stage: "WON",
+          probabilityPercent,
+          wonAt: now,
+          lostAt: null,
+          closedAt: now,
+          lostReason: null,
+          lostReasonDetail: null,
+          updatedById: actorId,
+        },
+      });
+      if (updated.count !== 1) {
+        return null;
+      }
+
+      const linkedProject = await tx.project.findFirst({
+        where: { organizationId, opportunityId: id },
+        select: { id: true, projectNumber: true },
+      });
+      if (linkedProject) {
+        return { createdProject: null, project: linkedProject };
+      }
+
+      const projectNumber = await allocateDocumentNumberIn(tx, organizationId, DocumentType.PROJECT);
+      const createdProject = await tx.project.create({
+        data: {
+          organizationId,
+          projectNumber,
+          name: projectInput.name,
+          description: projectInput.description,
+          status: "PLANNED",
+          customerId: projectInput.customerId,
+          contactId: projectInput.contactId,
+          ownerUserId: projectInput.ownerUserId,
+          leadId: projectInput.leadId,
+          opportunityId: id,
+          currencyCode: projectInput.currencyCode,
+          startDate: utcDateOnly(now),
+          notes: buildWonProjectNotes(projectInput),
+          createdById: actorId,
+          updatedById: actorId,
+        },
+        select: { id: true, projectNumber: true },
+      });
+      return { createdProject, project: createdProject };
     });
-    return result.count === 1 ? this.findById(organizationId, id) : null;
+    if (!result) {
+      return null;
+    }
+    const opportunity = await this.findById(organizationId, id);
+    return opportunity ? { ...result, opportunity } : null;
   }
 
   async markLost(
@@ -698,6 +744,23 @@ export interface OpportunityUpdateData {
   prospectEmail?: string | null;
   prospectPhone?: string | null;
   prospectCountryCode?: string | null;
+}
+
+export interface WonProjectData {
+  name: string;
+  description: string | null;
+  customerId: string;
+  contactId: string | null;
+  leadId: string | null;
+  ownerUserId: string;
+  currencyCode: string;
+  notes: string | null;
+  opportunityNumber: string;
+}
+
+function buildWonProjectNotes(input: WonProjectData): string {
+  const autoNote = `Auto-created from won opportunity ${input.opportunityNumber}.`;
+  return input.notes ? `${input.notes}\n\n${autoNote}`.slice(0, 4000) : autoNote;
 }
 
 function dateOnly(value: string): Date {

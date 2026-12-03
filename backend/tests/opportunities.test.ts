@@ -282,7 +282,11 @@ describe("opportunity service", () => {
         },
         async markWon(_organizationId: string, _id: string, _actorId: string, probabilityPercent: number) {
           marked.push(probabilityPercent);
-          return { id: opportunityId, stage: "WON", probabilityPercent };
+          return {
+            opportunity: { id: opportunityId, stage: "WON", probabilityPercent },
+            createdProject: null,
+            project: null,
+          };
         },
       } as never,
       {} as never,

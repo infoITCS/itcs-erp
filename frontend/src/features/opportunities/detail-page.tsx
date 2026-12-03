@@ -99,6 +99,7 @@ export default function OpportunityDetailPage() {
       queryClient.invalidateQueries({ queryKey: ["analytics"] }),
       queryClient.invalidateQueries({ queryKey: ["leads"] }),
       queryClient.invalidateQueries({ queryKey: ["customers"] }),
+      queryClient.invalidateQueries({ queryKey: ["projects"] }),
     ]);
   };
   const refreshList = refresh;
@@ -636,7 +637,8 @@ export default function OpportunityDetailPage() {
               <div className="flex flex-col gap-2">
                 <p>
                   Mark <span className="font-medium text-slate-900">{data.title}</span> as won? The current probability
-                  stays {data.probabilityPercent}% unless you apply the won default.
+                  stays {data.probabilityPercent}% unless you apply the won default. A project will be created
+                  automatically for this customer.
                 </p>
                 <label className="flex items-center gap-2">
                   <input
