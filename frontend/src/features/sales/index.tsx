@@ -1,9 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
+import { listCreditMemos } from "@/features/credit-memos/api.ts";
 import { listInvoices } from "@/features/invoices/api.ts";
 import { listPayments } from "@/features/payments/api.ts";
 import { listQuotes } from "@/features/quotes/api.ts";
 import { listSalesOrders } from "@/features/sales-orders/api.ts";
+import { listSalesReceipts } from "@/features/sales-receipts/api.ts";
 import { StatusPill, formatDate, formatMoney } from "@/features/sales/shared.tsx";
 import { useHasPermission } from "@/hooks/useSession.ts";
 
@@ -12,10 +14,16 @@ export default function SalesDashboardPage() {
   const canReadOrders = useHasPermission("sales-orders:read");
   const canReadInvoices = useHasPermission("invoices:read");
   const canReadPayments = useHasPermission("payments:read");
+  const canReadReceipts = useHasPermission("sales-receipts:read");
+  const canReadCreditMemos = useHasPermission("credit-memos:read");
+  const canReadProjects = useHasPermission("projects:read");
+  const canReadProducts = useHasPermission("products:read");
 
   const canCreateQuote = useHasPermission("quotes:create");
   const canCreateOrder = useHasPermission("sales-orders:create");
   const canCreatePayment = useHasPermission("payments:create");
+  const canCreateReceipt = useHasPermission("sales-receipts:create");
+  const canCreateCreditMemo = useHasPermission("credit-memos:create");
 
   const quotes = useQuery({
     queryKey: ["quotes", "list", { recent: true }],
@@ -37,19 +45,79 @@ export default function SalesDashboardPage() {
     queryFn: () => listPayments({ limit: 5 }),
     enabled: canReadPayments,
   });
+  const receipts = useQuery({
+    queryKey: ["sales-receipts", "list", { recent: true }],
+    queryFn: () => listSalesReceipts({ limit: 5 }),
+    enabled: canReadReceipts,
+  });
+  const creditMemos = useQuery({
+    queryKey: ["credit-memos", "list", { recent: true }],
+    queryFn: () => listCreditMemos({ limit: 5 }),
+    enabled: canReadCreditMemos,
+  });
 
   const quoteRows = quotes.data?.items ?? [];
   const orderRows = orders.data?.items ?? [];
   const invoiceRows = invoices.data?.items ?? [];
   const paymentRows = payments.data?.items ?? [];
+  const receiptRows = receipts.data?.items ?? [];
+  const creditMemoRows = creditMemos.data?.items ?? [];
+
   const outstanding = invoiceRows.reduce((sum, invoice) => sum + Number(invoice.total) - Number(invoice.amountPaid), 0);
   const received = paymentRows.reduce((sum, payment) => sum + Number(payment.amount), 0);
+  const directSales = receiptRows
+    .filter((rec) => rec.status === "POSTED")
+    .reduce((sum, rec) => sum + Number(rec.total), 0);
+  const openCredit = creditMemoRows
+    .filter((cm) => cm.status === "POSTED")
+    .reduce((sum, cm) => sum + Math.max(0, Number(cm.total) - Number(cm.appliedAmount)), 0);
+
   const currency =
     paymentRows[0]?.currencyCode ??
     invoiceRows[0]?.currencyCode ??
+    receiptRows[0]?.currencyCode ??
     orderRows[0]?.currencyCode ??
     quoteRows[0]?.currencyCode ??
     "PKR";
+
+  const moduleDirectory = [
+    canReadOrders && {
+      title: "Sales Orders",
+      description: "Confirmed customer orders, fulfillment, and invoice conversion",
+      to: "/sales-orders",
+      tag: "Fulfillment",
+    },
+    canReadProjects && {
+      title: "Projects",
+      description: "Track project budgets, deliverables, and sales-linked execution",
+      to: "/projects",
+      tag: "Delivery",
+    },
+    canReadProducts && {
+      title: "Products & Services",
+      description: "Manage physical SKUs, service offerings, pricing, and tax codes",
+      to: "/products",
+      tag: "Catalog",
+    },
+    canReadPayments && {
+      title: "Customer Payments",
+      description: "Record and allocate customer payments against open invoices",
+      to: "/payments",
+      tag: "Collections",
+    },
+    canReadReceipts && {
+      title: "Sales Receipts",
+      description: "Direct cash, card, and bank transfer sales with instant GL posting",
+      to: "/sales-receipts",
+      tag: "Direct Sale",
+    },
+    canReadCreditMemos && {
+      title: "Credit Memos",
+      description: "Issue customer credit notes, restock returns, and apply to invoices",
+      to: "/credit-memos",
+      tag: "Returns & Credit",
+    },
+  ].filter(Boolean) as Array<{ title: string; description: string; to: string; tag: string }>;
 
   return (
     <section className="mx-auto flex w-full max-w-7xl flex-col gap-5">
@@ -57,78 +125,110 @@ export default function SalesDashboardPage() {
         <div className="min-w-0">
           <p className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase text-brand-800">
             <span className="h-2 w-2 animate-pulse rounded-full bg-brand-600" />
-            Sales / Overview
+            Sales / Enterprise Hub
           </p>
           <h1 className="text-3xl font-semibold text-slate-950">Sales workspace</h1>
           <p className="mt-1 text-sm text-slate-600">
-            Move deals from quote to order to invoice without leaving the sales workspace.
+            End-to-end commercial operations: quotes, sales orders, projects, invoices, customer payments, sales receipts, and credit memos.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           {canCreateQuote ? (
-            <Link className="inline-flex h-10 items-center rounded-md border border-slate-300 px-4 text-sm text-slate-700 transition hover:bg-slate-50" to="/quotes/new">
+            <Link className="inline-flex h-10 items-center rounded-md border border-slate-300 px-3.5 text-sm text-slate-700 transition hover:bg-slate-50" to="/quotes/new">
               New quote
             </Link>
           ) : null}
+          {canCreateReceipt ? (
+            <Link className="inline-flex h-10 items-center rounded-md border border-slate-300 px-3.5 text-sm text-slate-700 transition hover:bg-slate-50" to="/sales-receipts/new">
+              New sales receipt
+            </Link>
+          ) : null}
+          {canCreateCreditMemo ? (
+            <Link className="inline-flex h-10 items-center rounded-md border border-slate-300 px-3.5 text-sm text-slate-700 transition hover:bg-slate-50" to="/credit-memos/new">
+              New credit memo
+            </Link>
+          ) : null}
           {canCreatePayment ? (
-            <Link className="inline-flex h-10 items-center rounded-md border border-slate-300 px-4 text-sm text-slate-700 transition hover:bg-slate-50" to="/payments/new">
-              Record payment
+            <Link className="inline-flex h-10 items-center rounded-md border border-slate-300 px-3.5 text-sm text-slate-700 transition hover:bg-slate-50" to="/payments/new">
+              Customer payment
             </Link>
           ) : null}
           {canCreateOrder ? (
             <Link className="inline-flex h-10 items-center rounded-md bg-brand-800 px-4 text-sm font-medium text-white transition hover:bg-brand-900" to="/sales-orders/new">
-              New order
+              New sales order
             </Link>
           ) : null}
         </div>
       </header>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         {canReadQuotes ? (
-          <SummaryCard label="Recent quotes" value={String(quoteRows.length)} href="/quotes" note="Latest quotations in the pipeline" />
+          <SummaryCard label="Recent quotes" value={String(quoteRows.length)} href="/quotes" note="Active pipeline" />
         ) : null}
         {canReadOrders ? (
-          <SummaryCard label="Recent orders" value={String(orderRows.length)} href="/sales-orders" note="Newest confirmed and draft orders" />
+          <SummaryCard label="Sales orders" value={String(orderRows.length)} href="/sales-orders" note="Recent orders" />
         ) : null}
         {canReadInvoices ? (
-          <>
-            <SummaryCard label="Recent invoices" value={String(invoiceRows.length)} href="/invoices" note="Latest invoices issued" />
-            <SummaryCard
-              label="Outstanding (recent)"
-              value={formatMoney(outstanding, currency)}
-              href="/invoices"
-              note="Balance across recent invoices"
-            />
-          </>
+          <SummaryCard
+            label="Open receivables"
+            value={formatMoney(outstanding, currency)}
+            href="/invoices"
+            note="Recent invoice balance"
+          />
         ) : null}
         {canReadPayments ? (
           <SummaryCard
-            label="Received (recent)"
+            label="Customer payments"
             value={formatMoney(received, currency)}
             href="/payments"
-            note="Value across recent receipts"
+            note="Recent collections"
+          />
+        ) : null}
+        {canReadReceipts ? (
+          <SummaryCard
+            label="Sales receipts"
+            value={formatMoney(directSales, currency)}
+            href="/sales-receipts"
+            note="Posted direct sales"
+          />
+        ) : null}
+        {canReadCreditMemos ? (
+          <SummaryCard
+            label="Open credit memos"
+            value={formatMoney(openCredit, currency)}
+            href="/credit-memos"
+            note="Unapplied credit"
           />
         ) : null}
       </div>
 
+      {moduleDirectory.length > 0 ? (
+        <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-slate-900">Sales Operations Suite</h2>
+            <span className="text-xs text-slate-500">Quick navigation across commercial &amp; billing workflows</span>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {moduleDirectory.map((item) => (
+              <Link
+                key={item.to}
+                to={item.to}
+                className="group rounded-lg border border-slate-200 bg-slate-50/60 p-3.5 transition hover:border-brand-300 hover:bg-white hover:shadow-sm"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-slate-900 group-hover:text-brand-800">{item.title}</span>
+                  <span className="rounded-full bg-slate-200/70 px-2 py-0.5 text-[11px] font-medium text-slate-700">
+                    {item.tag}
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-slate-600">{item.description}</p>
+              </Link>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
       <div className="grid gap-4 xl:grid-cols-2">
-        {canReadQuotes ? (
-          <RecentPanel
-            title="Quotes"
-            href="/quotes"
-            loading={quotes.isPending}
-            empty="No quotes yet."
-            rows={quoteRows.map((quote) => ({
-              id: quote.id,
-              href: `/quotes/${quote.id}`,
-              number: quote.quoteNumber,
-              name: quote.customer?.displayName ?? "—",
-              status: quote.status,
-              date: quote.issueDate,
-              total: formatMoney(quote.total, quote.currencyCode),
-            }))}
-          />
-        ) : null}
         {canReadOrders ? (
           <RecentPanel
             title="Sales orders"
@@ -165,10 +265,10 @@ export default function SalesDashboardPage() {
         ) : null}
         {canReadPayments ? (
           <RecentPanel
-            title="Payments"
+            title="Customer payments"
             href="/payments"
             loading={payments.isPending}
-            empty="No payments recorded yet."
+            empty="No customer payments recorded yet."
             rows={paymentRows.map((payment) => ({
               id: payment.id,
               href: `/payments/${payment.id}`,
@@ -177,6 +277,57 @@ export default function SalesDashboardPage() {
               status: "RECEIVED",
               date: payment.receivedDate,
               total: formatMoney(payment.amount, payment.currencyCode),
+            }))}
+          />
+        ) : null}
+        {canReadReceipts ? (
+          <RecentPanel
+            title="Sales receipts"
+            href="/sales-receipts"
+            loading={receipts.isPending}
+            empty="No sales receipts yet."
+            rows={receiptRows.map((rec) => ({
+              id: rec.id,
+              href: `/sales-receipts/${rec.id}`,
+              number: rec.receiptNumber,
+              name: rec.customer?.displayName ?? "—",
+              status: rec.status,
+              date: rec.receiptDate,
+              total: formatMoney(rec.total, rec.currencyCode),
+            }))}
+          />
+        ) : null}
+        {canReadCreditMemos ? (
+          <RecentPanel
+            title="Credit memos"
+            href="/credit-memos"
+            loading={creditMemos.isPending}
+            empty="No credit memos yet."
+            rows={creditMemoRows.map((cm) => ({
+              id: cm.id,
+              href: `/credit-memos/${cm.id}`,
+              number: cm.creditMemoNumber,
+              name: cm.customer?.displayName ?? "—",
+              status: cm.status,
+              date: cm.creditDate,
+              total: formatMoney(cm.total, cm.currencyCode),
+            }))}
+          />
+        ) : null}
+        {canReadQuotes ? (
+          <RecentPanel
+            title="Quotes"
+            href="/quotes"
+            loading={quotes.isPending}
+            empty="No quotes yet."
+            rows={quoteRows.map((quote) => ({
+              id: quote.id,
+              href: `/quotes/${quote.id}`,
+              number: quote.quoteNumber,
+              name: quote.customer?.displayName ?? "—",
+              status: quote.status,
+              date: quote.issueDate,
+              total: formatMoney(quote.total, quote.currencyCode),
             }))}
           />
         ) : null}
@@ -192,7 +343,7 @@ function SummaryCard({ label, value, href, note }: { label: string; value: strin
       className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm transition hover:border-brand-300 hover:shadow"
     >
       <p className="text-xs font-medium text-slate-500">{label}</p>
-      <p className="mt-1 truncate text-2xl font-semibold tabular-nums text-slate-950" title={value}>
+      <p className="mt-1 truncate text-xl font-semibold tabular-nums text-slate-950" title={value}>
         {value}
       </p>
       <p className="mt-1 text-xs text-slate-500">{note}</p>

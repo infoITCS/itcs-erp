@@ -428,3 +428,34 @@ export function LinesEditor({
     </div>
   );
 }
+
+export function TotalsSummary({
+  totals,
+  currency,
+}: {
+  totals: { subtotal: string; discountTotal: string; taxTotal: string; total: string };
+  currency: string;
+}) {
+  return (
+    <div className="mt-4 flex justify-end">
+      <dl className="w-full max-w-xs space-y-1.5 rounded-md border border-slate-200 bg-slate-50/70 p-3 text-sm">
+        <div className="flex justify-between text-slate-600">
+          <dt>Subtotal</dt>
+          <dd className="tabular-nums">{formatMoney(totals.subtotal, currency)}</dd>
+        </div>
+        <div className="flex justify-between text-slate-600">
+          <dt>Discount</dt>
+          <dd className="tabular-nums">-{formatMoney(totals.discountTotal, currency)}</dd>
+        </div>
+        <div className="flex justify-between text-slate-600">
+          <dt>Tax</dt>
+          <dd className="tabular-nums">{formatMoney(totals.taxTotal, currency)}</dd>
+        </div>
+        <div className="flex justify-between border-t border-slate-200 pt-1.5 font-semibold text-slate-950">
+          <dt>Total</dt>
+          <dd className="tabular-nums">{formatMoney(totals.total, currency)}</dd>
+        </div>
+      </dl>
+    </div>
+  );
+}

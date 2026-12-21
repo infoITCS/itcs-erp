@@ -20,12 +20,15 @@ import { createSalesOrdersModule } from "./sales-orders";
 import { createDeliveriesModule } from "./deliveries";
 import { createInvoicesModule } from "./invoices";
 import { createPaymentsModule } from "./payments";
+import { createSalesReceiptsModule } from "./sales-receipts";
+import { createCreditMemosModule } from "./credit-memos";
 import { createCurrenciesModule } from "./currencies";
 import { createDocumentSequencesModule } from "./document-sequences";
 import { createOrganizationsModule } from "./organizations";
 import { createDocumentTemplateModule } from "./document-template";
 import { createPurchasingModule } from "./purchasing";
 import { createVendorQuoteModule } from "./vendor-quotes";
+import { createVendorCreditMemosModule } from "./vendor-credit-memos";
 import { createVendorsModule } from "./vendors";
 import { createInventoryModule } from "./inventory";
 import { createAccountingModule } from "./accounting";
@@ -60,12 +63,15 @@ export function createModules(deps: ModuleDependencies): AppModule[] {
     createDeliveriesModule(deps),
     createInvoicesModule(deps),
     createPaymentsModule(deps),
+    createSalesReceiptsModule(deps),
+    createCreditMemosModule(deps),
     createCurrenciesModule(deps),
     createDocumentSequencesModule(deps),
     createOrganizationsModule(deps),
     createDocumentTemplateModule(deps),
     createPurchasingModule(deps),
     createVendorQuoteModule(deps),
+    createVendorCreditMemosModule(deps),
     createVendorsModule(deps),
     createInventoryModule(deps),
     createAccountingModule(deps),

@@ -130,6 +130,22 @@ function iconFor(to: string): ReactNode {
           <path d="M7 15h2" />
         </>
       );
+    case "/sales-receipts":
+      return (
+        <>
+          <path d="M4 3v18l2-1.5L8 21l2-1.5L12 21l2-1.5L16 21l2-1.5L20 21V3l-2 1.5L16 3l-2 1.5L12 3l-2 1.5L8 3 6 4.5 4 3Z" />
+          <path d="M8 9h8M8 13h6" />
+        </>
+      );
+    case "/credit-memos":
+    case "/purchasing/credit-memos":
+      return (
+        <>
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+          <path d="M14 2v6h6" />
+          <path d="M9 15h6" />
+        </>
+      );
     case "/products":
       return (
         <>

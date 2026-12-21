@@ -34,6 +34,10 @@ const InvoiceFormPage = lazy(() => import("@/features/invoices/form-page.tsx"));
 const InvoiceDetailPage = lazy(() => import("@/features/invoices/detail-page.tsx"));
 const PaymentFormPage = lazy(() => import("@/features/payments/form-page.tsx"));
 const PaymentDetailPage = lazy(() => import("@/features/payments/detail-page.tsx"));
+const SalesReceiptFormPage = lazy(() => import("@/features/sales-receipts/form-page.tsx"));
+const SalesReceiptDetailPage = lazy(() => import("@/features/sales-receipts/detail-page.tsx"));
+const CreditMemoFormPage = lazy(() => import("@/features/credit-memos/form-page.tsx"));
+const CreditMemoDetailPage = lazy(() => import("@/features/credit-memos/detail-page.tsx"));
 const VendorFormPage = lazy(() => import("@/features/vendors/form-page.tsx"));
 const VendorDetailPage = lazy(() => import("@/features/vendors/detail-page.tsx"));
 const PurchaseOrdersPage = lazy(() => import("@/features/purchasing/orders/index.tsx"));
@@ -48,6 +52,9 @@ const VendorBillDetailPage = lazy(() => import("@/features/purchasing/bills/deta
 const VendorPaymentsPage = lazy(() => import("@/features/purchasing/payments/index.tsx"));
 const VendorPaymentFormPage = lazy(() => import("@/features/purchasing/payments/form-page.tsx"));
 const VendorPaymentDetailPage = lazy(() => import("@/features/purchasing/payments/detail-page.tsx"));
+const VendorCreditMemosPage = lazy(() => import("@/features/purchasing/credit-memos/index.tsx"));
+const VendorCreditMemoFormPage = lazy(() => import("@/features/purchasing/credit-memos/form-page.tsx"));
+const VendorCreditMemoDetailPage = lazy(() => import("@/features/purchasing/credit-memos/detail-page.tsx"));
 const VendorQuotesPage = lazy(() => import("@/features/vendor-quotes/index.tsx"));
 const VendorQuoteFormPage = lazy(() => import("@/features/vendor-quotes/form-page.tsx"));
 const VendorQuoteDetailPage = lazy(() => import("@/features/vendor-quotes/detail-page.tsx"));
@@ -61,6 +68,7 @@ const explicitlyRoutedPaths = new Set([
   "/purchasing/receipts",
   "/purchasing/bills",
   "/purchasing/payments",
+  "/purchasing/credit-memos",
   "/vendor-quotes",
   "/expenses",
   "/inventory/movements",
@@ -521,6 +529,66 @@ export function AppRouter() {
               }
             />
             <Route
+              path="/sales-receipts/new"
+              element={
+                <Suspense fallback={<PageLoading />}>
+                  <RequirePermission permission="sales-receipts:create">
+                    <SalesReceiptFormPage />
+                  </RequirePermission>
+                </Suspense>
+              }
+            />
+            <Route
+              path="/sales-receipts/:id/edit"
+              element={
+                <Suspense fallback={<PageLoading />}>
+                  <RequirePermission permission="sales-receipts:update">
+                    <SalesReceiptFormPage />
+                  </RequirePermission>
+                </Suspense>
+              }
+            />
+            <Route
+              path="/sales-receipts/:id"
+              element={
+                <Suspense fallback={<PageLoading />}>
+                  <RequirePermission permission="sales-receipts:read">
+                    <SalesReceiptDetailPage />
+                  </RequirePermission>
+                </Suspense>
+              }
+            />
+            <Route
+              path="/credit-memos/new"
+              element={
+                <Suspense fallback={<PageLoading />}>
+                  <RequirePermission permission="credit-memos:create">
+                    <CreditMemoFormPage />
+                  </RequirePermission>
+                </Suspense>
+              }
+            />
+            <Route
+              path="/credit-memos/:id/edit"
+              element={
+                <Suspense fallback={<PageLoading />}>
+                  <RequirePermission permission="credit-memos:update">
+                    <CreditMemoFormPage />
+                  </RequirePermission>
+                </Suspense>
+              }
+            />
+            <Route
+              path="/credit-memos/:id"
+              element={
+                <Suspense fallback={<PageLoading />}>
+                  <RequirePermission permission="credit-memos:read">
+                    <CreditMemoDetailPage />
+                  </RequirePermission>
+                </Suspense>
+              }
+            />
+            <Route
               path="/vendors/new"
               element={
                 <Suspense fallback={<PageLoading />}>
@@ -656,6 +724,46 @@ export function AppRouter() {
                 <Suspense fallback={<PageLoading />}>
                   <RequirePermission permission="purchasing:read">
                     <VendorBillDetailPage />
+                  </RequirePermission>
+                </Suspense>
+              }
+            />
+            <Route
+              path="/purchasing/credit-memos"
+              element={
+                <Suspense fallback={<PageLoading />}>
+                  <RequirePermission permission="vendor-credit-memos:read">
+                    <VendorCreditMemosPage />
+                  </RequirePermission>
+                </Suspense>
+              }
+            />
+            <Route
+              path="/purchasing/credit-memos/new"
+              element={
+                <Suspense fallback={<PageLoading />}>
+                  <RequirePermission permission="vendor-credit-memos:create">
+                    <VendorCreditMemoFormPage />
+                  </RequirePermission>
+                </Suspense>
+              }
+            />
+            <Route
+              path="/purchasing/credit-memos/:id/edit"
+              element={
+                <Suspense fallback={<PageLoading />}>
+                  <RequirePermission permission="vendor-credit-memos:update">
+                    <VendorCreditMemoFormPage />
+                  </RequirePermission>
+                </Suspense>
+              }
+            />
+            <Route
+              path="/purchasing/credit-memos/:id"
+              element={
+                <Suspense fallback={<PageLoading />}>
+                  <RequirePermission permission="vendor-credit-memos:read">
+                    <VendorCreditMemoDetailPage />
                   </RequirePermission>
                 </Suspense>
               }
