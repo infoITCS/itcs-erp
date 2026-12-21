@@ -663,6 +663,7 @@ model Organization {
   vendorPaymentAllocations VendorPaymentAllocation[]
   inventoryMovements       InventoryMovement[]
   inventoryBalances        InventoryBalance[]
+  salesTargets             SalesTarget[]
 
   @@index([status])
   @@map("organizations")
@@ -2235,6 +2236,38 @@ model Renewal {
   @@index([organizationId, expiryDate])
   @@index([organizationId, projectId])
   @@map("renewals")
+}
+
+/// Salesperson revenue target for a month, quarter, or full year.
+/// Amounts are stored in the organization's base currency for pipeline comparison.
+enum SalesTargetPeriod {
+  MONTH
+  QUARTER
+  YEAR
+
+  @@map("sales_target_period")
+}
+
+model SalesTarget {
+  id             String           @id @default(uuid()) @db.Uuid
+  organizationId String           @map("organization_id") @db.Uuid
+  ownerUserId    String           @map("owner_user_id") @db.Uuid
+  periodType     SalesTargetPeriod @map("period_type")
+  periodYear     Int              @map("period_year")
+  periodNumber   Int              @map("period_number")
+  targetAmount   Decimal          @map("target_amount") @db.Decimal(19, 4)
+  currencyCode   String           @map("currency_code") @db.Char(3)
+  createdById    String           @map("created_by_id") @db.Uuid
+  updatedById    String           @map("updated_by_id") @db.Uuid
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@unique([organizationId, ownerUserId, periodType, periodYear, periodNumber], map: "sales_targets_org_owner_period_key")
+  @@index([organizationId, periodType, periodYear, periodNumber], map: "sales_targets_org_period_idx")
+  @@index([organizationId, ownerUserId, periodType, periodYear], map: "sales_targets_org_owner_period_idx")
+  @@map("sales_targets")
 }
 
 model PricingCalculation {

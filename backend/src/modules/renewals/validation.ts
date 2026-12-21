@@ -77,6 +77,20 @@ export const changeRenewalStatusSchema = z.strictObject({
   status: renewalStatus,
 });
 
+export const convertRenewalInvoiceSchema = z
+  .strictObject({
+    issueDate: dateOnly.optional(),
+    dueDate: dateOnly.optional(),
+    customerReference: optionalText(120),
+    notes: optionalText(4000),
+    terms: optionalText(4000),
+  })
+  .refine((value) => !value.issueDate || !value.dueDate || value.dueDate >= value.issueDate, {
+    message: "The due date cannot be before the issue date",
+    path: ["dueDate"],
+  })
+  .default({ customerReference: undefined, notes: undefined, terms: undefined });
+
 export const renewalListQuerySchema = listQuerySchema.extend({
   status: renewalStatus.optional(),
   type: renewalType.optional(),
@@ -98,4 +112,5 @@ export const renewalIdParamSchema = z.object({ id: z.uuid() });
 
 export type CreateRenewalInput = z.infer<typeof createRenewalSchema>;
 export type UpdateRenewalInput = z.infer<typeof updateRenewalSchema>;
+export type ConvertRenewalInvoiceInput = z.infer<typeof convertRenewalInvoiceSchema>;
 export type RenewalListQuery = z.infer<typeof renewalListQuerySchema>;

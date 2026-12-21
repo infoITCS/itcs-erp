@@ -63,4 +63,46 @@ describe("audit log presentation", () => {
     assert.ok(!rendered.includes(opportunityId));
     assert.ok(entry.searchText.includes("ayesha khan"));
   });
+
+  it("presents a renewal invoice conversion as a readable conversion", () => {
+    const actorId = "7a0b1c2d-3e4f-4a5b-8c6d-7e8f9a0b1c2d";
+    const renewalId = "1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e";
+    const invoiceId = "9f8e7d6c-5b4a-4392-8170-6f5e4d3c2b1a";
+    const rows: AuditListRow[] = [
+      {
+        id: "5c4b3a29-1817-4615-8413-2f1e0d9c8b7a",
+        userId: actorId,
+        action: "renewals.invoice_created",
+        module: "renewals",
+        entityType: "renewal",
+        entityId: renewalId,
+        oldValues: null,
+        newValues: {
+          renewalId,
+          renewalNumber: "RNW-2026-00007",
+          invoiceId,
+          invoiceNumber: "INV-2026-00042",
+          invoiceStatus: "DRAFT",
+          total: "50000",
+        },
+        ipAddress: null,
+        userAgent: null,
+        createdAt: new Date("2026-12-04T09:00:00.000Z"),
+      },
+    ];
+    const context = {
+      [displayKey("user", actorId)]: { label: "Ayesha Khan", email: "ayesha@example.com", initials: "AK" },
+      [displayKey("renewal", renewalId)]: { label: "Annual support", detail: "RNW-2026-00007" },
+      [displayKey("invoice", invoiceId)]: { label: "Annual support", detail: "INV-2026-00042" },
+    };
+
+    const [entry] = presentAuditRows(rows, context);
+
+    assert.equal(entry.action.label, "Invoice created");
+    assert.equal(entry.action.category, "convert");
+    assert.match(entry.action.headline, /created an invoice from/);
+    assert.match(entry.action.headline, /INV-2026-00042/);
+    assert.equal(entry.subject.typeLabel, "Renewal");
+    assert.ok(entry.facts.some((fact) => fact.label === "Renewal number" && fact.value === "RNW-2026-00007"));
+  });
 });

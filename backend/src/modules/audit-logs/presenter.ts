@@ -88,6 +88,7 @@ const ENTITY_LABELS: Record<string, string> = {
   reseller: "Reseller",
   reseller_address: "Reseller address",
   reseller_contact: "Reseller contact",
+  renewal: "Renewal",
 };
 
 const MODULE_LABELS: Record<string, string> = {
@@ -104,6 +105,7 @@ const MODULE_LABELS: Record<string, string> = {
   profile: "Profile",
   projects: "Projects",
   quotes: "Quotes",
+  renewals: "Renewals",
   resellers: "Resellers",
   roles: "Roles & access",
   "sales-orders": "Sales orders",
@@ -133,6 +135,8 @@ const FIELD_LABELS: Record<string, string> = {
   quoteNumber: "Quote number",
   salesOrderNumber: "Sales order number",
   invoiceNumber: "Invoice number",
+  invoiceStatus: "Invoice status",
+  renewalNumber: "Renewal number",
   paymentNumber: "Payment number",
   projectNumber: "Project number",
   tenderNumber: "Tender number",
@@ -186,6 +190,7 @@ const FACT_PRIORITY: string[] = [
   "opportunityNumber",
   "salesOrderNumber",
   "invoiceNumber",
+  "renewalNumber",
   "quoteNumber",
   "tenderNumber",
   "leadNumber",
@@ -511,6 +516,7 @@ function subjectFromPayload(row: AuditListRow, context: AuditDisplayContext): Au
     "quoteNumber",
     "salesOrderNumber",
     "invoiceNumber",
+    "renewalNumber",
     "paymentNumber",
     "customerNumber",
     "resellerNumber",
@@ -553,6 +559,7 @@ function actionLabel(action: string): string {
   const core = parts.length > 1 ? parts.slice(1).join(" ") : action;
   const fixes: Record<string, string> = {
     "Converted to Opportunity": "Converted to opportunity",
+    "Invoice Created": "Invoice created",
     "Login Succeeded": "Signed in",
     "Login Failed": "Sign-in failed",
     "Microsoft Login Succeeded": "Signed in with Microsoft",
@@ -568,7 +575,7 @@ function categoryFor(action: string): AuditActionView["category"] {
   if (action.startsWith("auth") || action.includes("password") || action.includes("access")) {
     return "security";
   }
-  if (action.includes("converted") || action.includes("invoiced")) {
+  if (action.includes("converted") || action.includes("invoiced") || action.includes("invoice_created")) {
     return "convert";
   }
   if (action.includes("deleted") || action.includes("removed")) {
@@ -648,7 +655,7 @@ function targetPhrase(row: AuditListRow, context: AuditDisplayContext): string {
     const order = resolve("salesOrderId");
     return order ? ` into ${quoted(order)}` : "";
   }
-  if (row.action === "sales-orders.invoiced") {
+  if (row.action === "sales-orders.invoiced" || row.action === "renewals.invoice_created") {
     const invoice = resolve("invoiceId");
     return invoice ? ` as ${quoted(invoice)}` : "";
   }
@@ -689,6 +696,7 @@ function actionVerb(action: string, label: string): string {
     "opportunities.converted": "converted opportunity",
     "quotes.converted": "converted quote",
     "sales-orders.invoiced": "invoiced sales order",
+    "renewals.invoice_created": "created an invoice from",
   };
   if (overrides[action]) {
     return overrides[action];

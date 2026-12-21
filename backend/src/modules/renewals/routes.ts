@@ -6,6 +6,7 @@ import { requirePermission } from "../../middleware/authorize";
 import type { RenewalsController } from "./controller";
 import {
   changeRenewalStatusSchema,
+  convertRenewalInvoiceSchema,
   createRenewalSchema,
   renewalIdParamSchema,
   renewalListQuerySchema,
@@ -37,6 +38,12 @@ export function createRenewalsRouter(controller: RenewalsController): Router {
     requirePermission("renewals:update"),
     validate({ params: renewalIdParamSchema, body: changeRenewalStatusSchema }),
     controller.changeStatus,
+  );
+  router.post(
+    "/:id/invoice",
+    requirePermission("renewals:convert"),
+    validate({ params: renewalIdParamSchema, body: convertRenewalInvoiceSchema }),
+    controller.createInvoice,
   );
   router.delete(
     "/:id",

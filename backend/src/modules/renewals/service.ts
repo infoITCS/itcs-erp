@@ -1,7 +1,8 @@
 import { Prisma } from "@prisma/client";
-import { ForbiddenError, NotFoundError, ValidationFailedError } from "../../common/errors/app-error";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationFailedError } from "../../common/errors/app-error";
 import type { AuditLogsService } from "../audit-logs/service";
 import type { RequestMeta } from "../auth/types";
+import type { InvoicesService } from "../invoices/service";
 import { toRenewalPage, type RenewalSort } from "./page";
 import type { RenewalsRepository } from "./repository";
 import {
@@ -12,12 +13,18 @@ import {
   RENEWAL_TYPES,
   type RenewalStatusValue,
 } from "./types";
-import type { CreateRenewalInput, RenewalListQuery, UpdateRenewalInput } from "./validation";
+import type {
+  ConvertRenewalInvoiceInput,
+  CreateRenewalInput,
+  RenewalListQuery,
+  UpdateRenewalInput,
+} from "./validation";
 
 export class RenewalsService {
   constructor(
     private readonly repository: RenewalsRepository,
     private readonly audit: AuditLogsService,
+    private readonly invoices: InvoicesService,
   ) {}
 
   async list(organizationId: string, query: RenewalListQuery, permissions: string[]) {
@@ -220,6 +227,68 @@ export class RenewalsService {
       to: status,
     });
     return updated;
+  }
+
+  async createInvoice(
+    organizationId: string,
+    actorId: string,
+    id: string,
+    input: ConvertRenewalInvoiceInput,
+    meta: RequestMeta,
+  ) {
+    const existing = await this.get(organizationId, id);
+    if (existing.invoiceId) {
+      throw new ConflictError("This renewal already has a linked invoice");
+    }
+    if (existing.status === "CANCELLED") {
+      throw new ValidationFailedError({ status: ["A cancelled renewal cannot be invoiced"] });
+    }
+
+    const invoice = await this.invoices.create(
+      organizationId,
+      actorId,
+      {
+        customerId: existing.customerId,
+        contactId: existing.contactId ?? undefined,
+        ownerUserId: existing.ownerUserId,
+        issueDate: input.issueDate,
+        dueDate: input.dueDate,
+        customerReference: input.customerReference ?? existing.renewalNumber,
+        currencyCode: existing.currencyCode,
+        notes: input.notes ?? `Generated from renewal ${existing.renewalNumber}`,
+        terms: input.terms,
+        lines: [
+          {
+            productId: existing.productId ?? undefined,
+            productCode: existing.product?.code,
+            productName: existing.product?.name ?? existing.title,
+            description: existing.description ?? existing.title,
+            unitOfMeasure: undefined,
+            quantity: existing.quantity.toString(),
+            unitPrice: existing.unitPrice.toString(),
+            discountPercent: "0",
+          },
+        ],
+      },
+      meta,
+    );
+
+    const updated = await this.repository.update(organizationId, id, actorId, {
+      invoiceId: invoice.id,
+    });
+    if (!updated) {
+      throw new NotFoundError("Renewal not found");
+    }
+
+    await this.record(organizationId, actorId, "renewals.invoice_created", "renewal", id, meta, {
+      renewalId: id,
+      renewalNumber: existing.renewalNumber,
+      invoiceId: invoice.id,
+      invoiceNumber: invoice.invoiceNumber,
+      invoiceStatus: invoice.status,
+      total: invoice.total.toString(),
+    });
+    return { invoice, renewal: updated };
   }
 
   async remove(organizationId: string, actorId: string, id: string, meta: RequestMeta) {

@@ -6,7 +6,12 @@ import { sendSuccess } from "../../common/utils/api-response";
 import type { RequestMeta } from "../auth/types";
 import type { RenewalsService } from "./service";
 import type { RenewalStatusValue } from "./types";
-import type { CreateRenewalInput, RenewalListQuery, UpdateRenewalInput } from "./validation";
+import type {
+  ConvertRenewalInvoiceInput,
+  CreateRenewalInput,
+  RenewalListQuery,
+  UpdateRenewalInput,
+} from "./validation";
 
 function meta(req: Request): RequestMeta {
   return { ipAddress: req.ip ?? null, userAgent: req.get("user-agent") ?? null };
@@ -76,6 +81,19 @@ export class RenewalsController {
       meta(req),
     );
     sendSuccess(res, { message: "Renewal status updated", data: renewal });
+  });
+
+  createInvoice = asyncHandler(async (req: Request, res: Response) => {
+    const params = req.validated?.params as { id: string };
+    const body = (req.validated?.body ?? {}) as ConvertRenewalInvoiceInput;
+    const result = await this.renewalsService.createInvoice(
+      organizationId(req),
+      actorId(req),
+      params.id,
+      body,
+      meta(req),
+    );
+    sendSuccess(res, { message: "Draft invoice created from renewal", data: result }, 201);
   });
 
   remove = asyncHandler(async (req: Request, res: Response) => {

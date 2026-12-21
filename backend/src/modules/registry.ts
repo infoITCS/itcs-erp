@@ -13,6 +13,7 @@ import { createProductsModules } from "./products";
 import { createResellersModules } from "./resellers";
 import { createOpportunitiesModule } from "./opportunities";
 import { createTendersModule } from "./tenders";
+import { createSalesPipelineModule } from "./sales-pipeline";
 import { createQuotesModule } from "./quotes";
 import { createPricingModule } from "./pricing";
 import { createSalesOrdersModule } from "./sales-orders";
@@ -52,6 +53,7 @@ export function createModules(deps: ModuleDependencies): AppModule[] {
     ...createResellersModules(deps),
     createOpportunitiesModule(deps),
     createTendersModule(deps),
+    createSalesPipelineModule(deps),
     createQuotesModule(deps),
     createPricingModule(deps),
     createSalesOrdersModule(deps),

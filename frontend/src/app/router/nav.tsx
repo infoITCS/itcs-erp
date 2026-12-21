@@ -74,6 +74,13 @@ export const navItems: NavItem[] = [
     page: lazy(() => import("@/features/sales/index.tsx")),
   },
   {
+    path: "/sales-pipeline",
+    label: "Sales Pipeline",
+    group: "Sales",
+    permission: "sales-pipeline:read",
+    page: lazy(() => import("@/features/sales-pipeline/index.tsx")),
+  },
+  {
     path: "/quotes",
     label: "Quotes",
     group: "Sales",

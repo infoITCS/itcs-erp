@@ -6,6 +6,7 @@ export type PermissionAction =
   | "update"
   | "delete"
   | "restore"
+  | "convert"
   | "approve"
   | "post"
   | "pay"
@@ -74,6 +75,12 @@ export const PERMISSION_MODULES = {
     group: "CRM",
     description: "Tender submissions, deadlines, and outcomes",
     sortOrder: 24,
+  },
+  "sales-pipeline": {
+    name: "Sales pipeline",
+    group: "Sales",
+    description: "Salesperson forecasts, targets, renewals, and open opportunities",
+    sortOrder: 29,
   },
   quotes: {
     name: "Quotes",
@@ -238,6 +245,7 @@ export const PERMISSION_ACTION_META: Record<
   update: { label: "Edit", description: "Edit", risk: "standard", sortOrder: 30 },
   delete: { label: "Delete", description: "Delete", risk: "sensitive", sortOrder: 40 },
   restore: { label: "Restore", description: "Restore", risk: "sensitive", sortOrder: 50 },
+  convert: { label: "Convert", description: "Convert", risk: "sensitive", sortOrder: 55 },
   approve: { label: "Approve", description: "Approve", risk: "critical", sortOrder: 60 },
   post: { label: "Post", description: "Post to ledger", risk: "critical", sortOrder: 70 },
   pay: { label: "Pay", description: "Record payment", risk: "critical", sortOrder: 80 },
@@ -268,6 +276,7 @@ export const ERP_PERMISSIONS: PermissionDefinition[] = [
   ...definePermissions("opportunities", standardActions),
   ...definePermissions("resellers", standardActions),
   ...definePermissions("tenders", standardActions),
+  ...definePermissions("sales-pipeline", ["read", "manage"]),
   ...definePermissions("quotes", documentActions),
   ...definePermissions("sales-orders", documentActions),
   ...definePermissions("deliveries", ["read", "create", "update", "delete"]),
@@ -283,7 +292,7 @@ export const ERP_PERMISSIONS: PermissionDefinition[] = [
   ...definePermissions("currencies", ["read", "manage"]),
   ...definePermissions("projects", ["read", "create", "update", "delete"]),
   ...definePermissions("tasks", ["read", "create", "update", "delete"]),
-  ...definePermissions("renewals", ["read", "create", "update", "delete"]),
+  ...definePermissions("renewals", ["read", "create", "update", "delete", "convert"]),
   ...definePermissions("reports", ["read", "export"]),
   ...definePermissions("notifications", ["read", "manage"]),
   ...definePermissions("users", ["read", "create", "update", "delete"]),
@@ -340,12 +349,14 @@ const crmBasic = codesFor({
 });
 
 const salesBasic = codesFor({
+  "sales-pipeline": ["read"],
   quotes: ["read", "create", "update"],
   "sales-orders": ["read", "create", "update"],
   deliveries: ["read"],
   invoices: ["read"],
   payments: ["read"],
   products: ["read"],
+  renewals: ["read", "create", "update", "convert"],
   reports: ["read"],
 });
 
@@ -362,6 +373,7 @@ export const ROLE_PRESETS: RolePreset[] = [
     description: "Company-wide visibility with high-level approvals and report exports.",
     permissions: uniqueCodes([
       ...SHARED_READ_PERMISSION_CODES,
+      "sales-pipeline:manage",
       "reports:export",
       "quotes:approve",
       "sales-orders:approve",
@@ -384,6 +396,7 @@ export const ROLE_PRESETS: RolePreset[] = [
         opportunities: standardActions,
         resellers: standardActions,
         tenders: standardActions,
+        "sales-pipeline": ["read", "manage"],
         quotes: ["read", "create", "update", "delete", "restore"],
         "sales-orders": ["read", "create", "update", "delete", "restore"],
         deliveries: ["read", "create", "update", "delete"],
@@ -396,7 +409,7 @@ export const ROLE_PRESETS: RolePreset[] = [
         inventory: ["read", "create", "update", "delete", "manage"],
         projects: ["read", "create", "update", "delete"],
         tasks: ["read", "create", "update", "delete"],
-        renewals: ["read", "create", "update", "delete"],
+        renewals: ["read", "create", "update", "delete", "convert"],
         reports: ["read", "export"],
       }),
     ]),
@@ -413,12 +426,14 @@ export const ROLE_PRESETS: RolePreset[] = [
         opportunities: standardActions,
         resellers: standardActions,
         tenders: standardActions,
+        "sales-pipeline": ["read", "manage"],
         quotes: standardActions,
         "sales-orders": standardActions,
         deliveries: ["read", "create", "update"],
         invoices: ["read", "create", "update"],
         payments: ["read"],
         products: ["read"],
+        renewals: ["read", "create", "update", "convert"],
         reports: ["read", "export"],
       }),
       "dashboard:read",
@@ -442,7 +457,9 @@ export const ROLE_PRESETS: RolePreset[] = [
         opportunities: ["read", "create", "update"],
         resellers: ["read", "create", "update"],
         tenders: ["read", "create", "update"],
+        "sales-pipeline": ["read"],
         quotes: ["read"],
+        renewals: ["read"],
         reports: ["read"],
       }),
       "dashboard:read",

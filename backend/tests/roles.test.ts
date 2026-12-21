@@ -102,6 +102,16 @@ describe("permission catalog", () => {
       assert.equal(role.permissions.includes("purchasing:restore"), true, `${code} lacks purchasing restore`);
       assert.equal(role.permissions.includes("vendors:restore"), true, `${code} lacks vendors restore`);
     }
+    for (const code of ["operations-manager", "sales-manager", "sales-executive"]) {
+      const role = ROLE_PRESETS.find((preset) => preset.code === code);
+      assert.ok(role);
+      assert.equal(role.permissions.includes("renewals:convert"), true, `${code} lacks renewal conversion`);
+      assert.equal(role.permissions.includes("renewals:update"), true, `${code} lacks renewal editing`);
+    }
+    const businessDevelopment = ROLE_PRESETS.find((preset) => preset.code === "business-development");
+    assert.ok(businessDevelopment);
+    assert.equal(businessDevelopment.permissions.includes("renewals:read"), true);
+    assert.equal(businessDevelopment.permissions.includes("renewals:convert"), false);
   });
 
   it("only references permissions that exist in the catalog", () => {

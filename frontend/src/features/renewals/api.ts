@@ -179,6 +179,25 @@ export interface RenewalCreateWrite {
   autoRenew?: boolean;
 }
 
+export interface RenewalInvoiceWrite {
+  issueDate?: string;
+  dueDate?: string;
+  customerReference?: string;
+  notes?: string;
+  terms?: string;
+}
+
+export interface RenewalInvoiceResult {
+  renewal: Renewal;
+  invoice: {
+    id: string;
+    invoiceNumber: string;
+    status: string;
+    total: string;
+    currencyCode: string;
+  };
+}
+
 export interface RenewalUpdateWrite {
   title?: string;
   description?: string | null;
@@ -226,6 +245,10 @@ export function updateRenewal(id: string, body: RenewalUpdateWrite): Promise<Ren
 
 export function changeRenewalStatus(id: string, status: RenewalStatus): Promise<Renewal> {
   return data(http.post(`/api/v1/renewals/${id}/status`, { status }));
+}
+
+export function createRenewalInvoice(id: string, body: RenewalInvoiceWrite): Promise<RenewalInvoiceResult> {
+  return data(http.post(`/api/v1/renewals/${id}/invoice`, body));
 }
 
 export function deleteRenewal(id: string): Promise<{ id: string; deletedAt: string }> {
