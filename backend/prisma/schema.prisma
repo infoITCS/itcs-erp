@@ -225,6 +225,9 @@ enum DocumentType {
   SALES_RECEIPT
   CREDIT_MEMO
   VENDOR_CREDIT_MEMO
+  DELIVERY_NOTE
+  PICKING_LIST
+  INVENTORY_COUNT_SHEET
   RENEWAL
   TASK
   CUSTOMER
@@ -646,6 +649,12 @@ model Organization {
   vendorCreditMemos        VendorCreditMemo[]
   vendorCreditMemoLines    VendorCreditMemoLine[]
   vendorCreditApplications VendorCreditMemoApplication[]
+  deliveryNotes            DeliveryNote[]
+  deliveryNoteLines        DeliveryNoteLine[]
+  pickingLists             PickingList[]
+  pickingListLines         PickingListLine[]
+  inventoryCountSheets     InventoryCountSheet[]
+  inventoryCountLines      InventoryCountLine[]
   quoteLines               QuoteLine[]
   salesOrderLines          SalesOrderLine[]
   invoiceLines             InvoiceLine[]
@@ -760,6 +769,13 @@ model User {
   vendorCreditMemosCreated    VendorCreditMemo[]           @relation("VendorCreditMemoCreatedBy")
   vendorCreditMemosUpdated    VendorCreditMemo[]           @relation("VendorCreditMemoUpdatedBy")
   vendorCreditAppsCreated     VendorCreditMemoApplication[] @relation("VendorCreditMemoAppCreatedBy")
+  deliveryNotesCreated        DeliveryNote[]                @relation("DeliveryNoteCreatedBy")
+  deliveryNotesUpdated        DeliveryNote[]                @relation("DeliveryNoteUpdatedBy")
+  pickingListsAssigned        PickingList[]                 @relation("PickingListAssigned")
+  pickingListsCreated         PickingList[]                 @relation("PickingListCreatedBy")
+  pickingListsUpdated         PickingList[]                 @relation("PickingListUpdatedBy")
+  countSheetsCreated          InventoryCountSheet[]         @relation("CountSheetCreatedBy")
+  countSheetsUpdated          InventoryCountSheet[]         @relation("CountSheetUpdatedBy")
   vendorsCreated              Vendor[]                     @relation("VendorCreatedBy")
   vendorsUpdated              Vendor[]                     @relation("VendorUpdatedBy")
   purchaseOrdersOwned         PurchaseOrder[]              @relation("PurchaseOrderOwner")
@@ -1146,6 +1162,8 @@ model Customer {
   payments           Payment[]
   salesReceipts      SalesReceipt[]
   creditMemos        CreditMemo[]
+  deliveryNotes      DeliveryNote[]
+  pickingLists       PickingList[]
 
   @@unique([organizationId, customerCode])
   @@index([organizationId, createdAt, id])
@@ -1557,6 +1575,9 @@ model Product {
   salesReceiptLines    SalesReceiptLine[]
   creditMemoLines      CreditMemoLine[]
   vendorCreditMemoLines VendorCreditMemoLine[]
+  deliveryNoteLines     DeliveryNoteLine[]
+  pickingListLines      PickingListLine[]
+  inventoryCountLines   InventoryCountLine[]
   purchaseOrderLines   PurchaseOrderLine[]
   goodsReceiptLines    GoodsReceiptLine[]
   vendorBillLines      VendorBillLine[]
@@ -1969,6 +1990,8 @@ model SalesOrder {
   lines          SalesOrderLine[]
   invoices       Invoice[]        @relation("OrderInvoices")
   purchaseOrders PurchaseOrder[]  @relation("SalesOrderPurchaseOrders")
+  deliveryNotes  DeliveryNote[]
+  pickingLists   PickingList[]
 
   @@unique([organizationId, salesOrderNumber])
   @@index([organizationId, createdAt, id])
@@ -3485,4 +3508,180 @@ model VendorCreditMemoApplication {
   @@index([organizationId, vendorCreditMemoId])
   @@index([organizationId, vendorBillId])
   @@map("vendor_credit_memo_applications")
+}
+
+enum DeliveryNoteStatus {
+  DRAFT
+  DISPATCHED
+  DELIVERED
+  VOID
+
+  @@map("delivery_note_status")
+}
+
+enum PickingListStatus {
+  DRAFT
+  PICKING
+  PACKED
+  COMPLETED
+  CANCELLED
+
+  @@map("picking_list_status")
+}
+
+enum InventoryCountStatus {
+  DRAFT
+  POSTED
+  VOID
+
+  @@map("inventory_count_status")
+}
+
+model DeliveryNote {
+  id             String             @id @default(uuid()) @db.Uuid
+  organizationId String             @map("organization_id") @db.Uuid
+  deliveryNumber String             @map("delivery_number") @db.VarChar(32)
+  salesOrderId   String?            @map("sales_order_id") @db.Uuid
+  customerId     String             @map("customer_id") @db.Uuid
+  deliveryDate   DateTime           @map("delivery_date") @db.Date
+  location       String             @default("MAIN") @db.VarChar(120)
+  carrier        String?            @db.VarChar(120)
+  trackingNumber String?            @map("tracking_number") @db.VarChar(120)
+  notes          String?            @db.VarChar(2000)
+  status         DeliveryNoteStatus @default(DRAFT)
+  dispatchedAt   DateTime?          @map("dispatched_at") @db.Timestamptz(6)
+  deliveredAt    DateTime?          @map("delivered_at") @db.Timestamptz(6)
+  createdById    String             @map("created_by_id") @db.Uuid
+  updatedById    String             @map("updated_by_id") @db.Uuid
+  deletedAt      DateTime?          @map("deleted_at") @db.Timestamptz(6)
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization       @relation(fields: [organizationId], references: [id])
+  salesOrder   SalesOrder?        @relation(fields: [salesOrderId], references: [id])
+  customer     Customer           @relation(fields: [customerId], references: [id])
+  createdBy    User               @relation("DeliveryNoteCreatedBy", fields: [createdById], references: [id])
+  updatedBy    User               @relation("DeliveryNoteUpdatedBy", fields: [updatedById], references: [id])
+  lines        DeliveryNoteLine[]
+
+  @@unique([organizationId, deliveryNumber])
+  @@index([organizationId, status, deliveryDate])
+  @@index([organizationId, customerId])
+  @@map("delivery_notes")
+}
+
+model DeliveryNoteLine {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  deliveryNoteId String   @map("delivery_note_id") @db.Uuid
+  productId      String   @map("product_id") @db.Uuid
+  productCode    String?  @map("product_code") @db.VarChar(64)
+  productName    String   @map("product_name") @db.VarChar(200)
+  quantity       Decimal  @db.Decimal(19, 4)
+  notes          String?  @db.VarChar(500)
+  sortOrder      Int      @default(0) @map("sort_order")
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  deliveryNote DeliveryNote @relation(fields: [deliveryNoteId], references: [id], onDelete: Cascade)
+  product      Product      @relation(fields: [productId], references: [id])
+
+  @@index([organizationId, deliveryNoteId, sortOrder])
+  @@map("delivery_note_lines")
+}
+
+model PickingList {
+  id             String            @id @default(uuid()) @db.Uuid
+  organizationId String            @map("organization_id") @db.Uuid
+  pickingNumber  String            @map("picking_number") @db.VarChar(32)
+  salesOrderId   String?           @map("sales_order_id") @db.Uuid
+  customerId     String?           @map("customer_id") @db.Uuid
+  assignedUserId String?           @map("assigned_user_id") @db.Uuid
+  pickDate       DateTime          @map("pick_date") @db.Date
+  location       String            @default("MAIN") @db.VarChar(120)
+  notes          String?           @db.VarChar(2000)
+  status         PickingListStatus @default(DRAFT)
+  completedAt    DateTime?         @map("completed_at") @db.Timestamptz(6)
+  createdById    String            @map("created_by_id") @db.Uuid
+  updatedById    String            @map("updated_by_id") @db.Uuid
+  deletedAt      DateTime?         @map("deleted_at") @db.Timestamptz(6)
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization      @relation(fields: [organizationId], references: [id])
+  salesOrder   SalesOrder?       @relation(fields: [salesOrderId], references: [id])
+  customer     Customer?         @relation(fields: [customerId], references: [id])
+  assignedUser User?             @relation("PickingListAssigned", fields: [assignedUserId], references: [id])
+  createdBy    User              @relation("PickingListCreatedBy", fields: [createdById], references: [id])
+  updatedBy    User              @relation("PickingListUpdatedBy", fields: [updatedById], references: [id])
+  lines        PickingListLine[]
+
+  @@unique([organizationId, pickingNumber])
+  @@index([organizationId, status, pickDate])
+  @@map("picking_lists")
+}
+
+model PickingListLine {
+  id             String  @id @default(uuid()) @db.Uuid
+  organizationId String  @map("organization_id") @db.Uuid
+  pickingListId  String  @map("picking_list_id") @db.Uuid
+  productId      String  @map("product_id") @db.Uuid
+  productCode    String? @map("product_code") @db.VarChar(64)
+  productName    String  @map("product_name") @db.VarChar(200)
+  requestedQty   Decimal @map("requested_qty") @db.Decimal(19, 4)
+  pickedQty      Decimal @default(0) @map("picked_qty") @db.Decimal(19, 4)
+  binLocation    String? @map("bin_location") @db.VarChar(120)
+  sortOrder      Int     @default(0) @map("sort_order")
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  pickingList  PickingList  @relation(fields: [pickingListId], references: [id], onDelete: Cascade)
+  product      Product      @relation(fields: [productId], references: [id])
+
+  @@index([organizationId, pickingListId, sortOrder])
+  @@map("picking_list_lines")
+}
+
+model InventoryCountSheet {
+  id             String               @id @default(uuid()) @db.Uuid
+  organizationId String               @map("organization_id") @db.Uuid
+  sheetNumber    String               @map("sheet_number") @db.VarChar(32)
+  countDate      DateTime             @map("count_date") @db.Date
+  location       String               @default("MAIN") @db.VarChar(120)
+  notes          String?              @db.VarChar(2000)
+  status         InventoryCountStatus @default(DRAFT)
+  postedAt       DateTime?            @map("posted_at") @db.Timestamptz(6)
+  createdById    String               @map("created_by_id") @db.Uuid
+  updatedById    String               @map("updated_by_id") @db.Uuid
+  deletedAt      DateTime?            @map("deleted_at") @db.Timestamptz(6)
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization         @relation(fields: [organizationId], references: [id])
+  createdBy    User                 @relation("CountSheetCreatedBy", fields: [createdById], references: [id])
+  updatedBy    User                 @relation("CountSheetUpdatedBy", fields: [updatedById], references: [id])
+  lines        InventoryCountLine[]
+
+  @@unique([organizationId, sheetNumber])
+  @@index([organizationId, status, countDate])
+  @@map("inventory_count_sheets")
+}
+
+model InventoryCountLine {
+  id             String  @id @default(uuid()) @db.Uuid
+  organizationId String  @map("organization_id") @db.Uuid
+  countSheetId   String  @map("count_sheet_id") @db.Uuid
+  productId      String  @map("product_id") @db.Uuid
+  productCode    String? @map("product_code") @db.VarChar(64)
+  productName    String  @map("product_name") @db.VarChar(200)
+  systemQty      Decimal @map("system_qty") @db.Decimal(19, 4)
+  countedQty     Decimal @map("counted_qty") @db.Decimal(19, 4)
+  varianceQty    Decimal @map("variance_qty") @db.Decimal(19, 4)
+  notes          String? @db.VarChar(500)
+  sortOrder      Int     @default(0) @map("sort_order")
+
+  organization Organization        @relation(fields: [organizationId], references: [id])
+  countSheet   InventoryCountSheet @relation(fields: [countSheetId], references: [id], onDelete: Cascade)
+  product      Product             @relation(fields: [productId], references: [id])
+
+  @@index([organizationId, countSheetId, sortOrder])
+  @@map("inventory_count_lines")
 }

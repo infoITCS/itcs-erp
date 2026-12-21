@@ -196,12 +196,15 @@ export default function InventoryPage() {
   return (
     <section className="mx-auto flex w-full max-w-7xl flex-col gap-5">
       <PageHeader
-        section="Supply chain / Inventory"
-        title="Stock on hand"
-        description="Review live stock levels by product and location, then post controlled adjustments."
+        section="Inventory / Enterprise Hub"
+        title="Stock & Inventory"
+        description="Live warehouse balances, receiving, picking, delivery dispatch, cycle counts, entries, and withdrawals."
         actions={
           <>
-            <Link className="inline-flex h-10 items-center rounded-md border border-slate-300 px-4 text-sm text-slate-700 hover:bg-slate-50" to="/inventory/movements">
+            <Link className="inline-flex h-10 items-center rounded-md border border-slate-300 px-3.5 text-sm text-slate-700 hover:bg-slate-50" to="/inventory/count-sheets">
+              Count sheets
+            </Link>
+            <Link className="inline-flex h-10 items-center rounded-md border border-slate-300 px-3.5 text-sm text-slate-700 hover:bg-slate-50" to="/inventory/movements">
               Movement ledger
             </Link>
             {canAdjust ? (
@@ -217,6 +220,36 @@ export default function InventoryPage() {
         <MetricCard label="Units available" value={formatQuantity(totalAvailable)} hint="After reservations" />
         <MetricCard label="Locations" value={String(locationCount)} hint="Distinct storage locations" />
       </MetricGrid>
+
+      <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-slate-900">Inventory Operations Suite</h2>
+          <span className="text-xs text-slate-500">Full warehouse &amp; stock control workflow</span>
+        </div>
+        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+          {[
+            { label: "Stock", to: "/inventory", tag: "Balances" },
+            { label: "Purchase Orders", to: "/purchasing/orders", tag: "Inbound" },
+            { label: "Sales Orders", to: "/sales-orders", tag: "Outbound" },
+            { label: "Receiving Notes", to: "/purchasing/receipts", tag: "GRN" },
+            { label: "Delivery Notes", to: "/inventory/deliveries", tag: "Dispatch" },
+            { label: "Picking Lists", to: "/inventory/picking-lists", tag: "Warehouse" },
+            { label: "Purchase Returns", to: "/purchasing/credit-memos", tag: "Returns" },
+            { label: "Inventory Count Sheets", to: "/inventory/count-sheets", tag: "Cycle Count" },
+            { label: "Inventory Entries", to: "/inventory/entries", tag: "Stock In" },
+            { label: "Inventory Withdrawals", to: "/inventory/withdrawals", tag: "Stock Out" },
+          ].map((item) => (
+            <Link
+              key={item.label}
+              to={item.to}
+              className="group rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2.5 transition hover:border-brand-300 hover:bg-white hover:shadow-sm"
+            >
+              <span className="block text-[10px] font-semibold uppercase tracking-wide text-slate-500">{item.tag}</span>
+              <span className="mt-0.5 block text-sm font-semibold text-slate-900 group-hover:text-brand-800">{item.label}</span>
+            </Link>
+          ))}
+        </div>
+      </section>
 
       <ListFilters
         q={q}

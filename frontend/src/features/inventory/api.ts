@@ -100,3 +100,169 @@ export function createInventoryAdjustment(body: InventoryAdjustmentWrite): Promi
   }
   return data(http.post("/api/v1/inventory/adjustments", body));
 }
+
+export interface DeliveryNoteLine {
+  id: string;
+  productId: string;
+  productCode: string | null;
+  productName: string;
+  quantity: string;
+  notes: string | null;
+}
+
+export interface DeliveryNote {
+  id: string;
+  deliveryNumber: string;
+  salesOrderId: string | null;
+  customerId: string;
+  deliveryDate: string;
+  location: string;
+  carrier: string | null;
+  trackingNumber: string | null;
+  notes: string | null;
+  status: "DRAFT" | "DISPATCHED" | "DELIVERED" | "VOID";
+  dispatchedAt: string | null;
+  deliveredAt: string | null;
+  customer?: { id: string; customerNumber: string; displayName: string };
+  salesOrder?: { id: string; salesOrderNumber: string; status: string } | null;
+  lines?: DeliveryNoteLine[];
+  _count?: { lines: number };
+}
+
+export interface PickingListLine {
+  id: string;
+  productId: string;
+  productCode: string | null;
+  productName: string;
+  requestedQty: string;
+  pickedQty: string;
+  binLocation: string | null;
+}
+
+export interface PickingList {
+  id: string;
+  pickingNumber: string;
+  salesOrderId: string | null;
+  customerId: string | null;
+  pickDate: string;
+  location: string;
+  notes: string | null;
+  status: "DRAFT" | "PICKING" | "PACKED" | "COMPLETED" | "CANCELLED";
+  customer?: { id: string; displayName: string } | null;
+  salesOrder?: { id: string; salesOrderNumber: string } | null;
+  lines?: PickingListLine[];
+  _count?: { lines: number };
+}
+
+export interface InventoryCountLine {
+  id: string;
+  productId: string;
+  productCode: string | null;
+  productName: string;
+  systemQty: string;
+  countedQty: string;
+  varianceQty: string;
+  notes: string | null;
+}
+
+export interface InventoryCountSheet {
+  id: string;
+  sheetNumber: string;
+  countDate: string;
+  location: string;
+  notes: string | null;
+  status: "DRAFT" | "POSTED" | "VOID";
+  postedAt: string | null;
+  lines?: InventoryCountLine[];
+  _count?: { lines: number };
+}
+
+export function listDeliveryNotes(params: Record<string, string | number | undefined>): Promise<Page<DeliveryNote>> {
+  return data(http.get<ApiSuccess<Page<DeliveryNote>>>("/api/v1/deliveries", { params }));
+}
+
+export function getDeliveryFormOptions(): Promise<{
+  customers: Array<{ id: string; customerNumber: string; displayName: string }>;
+  products: Array<{ id: string; code: string; name: string; trackInventory: boolean }>;
+  salesOrders: Array<{
+    id: string;
+    salesOrderNumber: string;
+    customerId: string;
+    lines: Array<{ productId: string | null; productCode: string | null; productName: string; quantity: string }>;
+  }>;
+}> {
+  return data(http.get("/api/v1/deliveries/form-options"));
+}
+
+export function createDeliveryNote(payload: {
+  customerId: string;
+  salesOrderId?: string;
+  deliveryDate?: string;
+  location?: string;
+  carrier?: string;
+  trackingNumber?: string;
+  notes?: string;
+  lines: Array<{ productId: string; quantity: string; notes?: string }>;
+}): Promise<DeliveryNote> {
+  return data(http.post("/api/v1/deliveries", payload));
+}
+
+export function dispatchDeliveryNote(id: string): Promise<DeliveryNote> {
+  return data(http.post(`/api/v1/deliveries/${id}/dispatch`));
+}
+
+export function deliverDeliveryNote(id: string): Promise<DeliveryNote> {
+  return data(http.post(`/api/v1/deliveries/${id}/deliver`));
+}
+
+export function listPickingLists(params: Record<string, string | number | undefined>): Promise<Page<PickingList>> {
+  return data(http.get<ApiSuccess<Page<PickingList>>>("/api/v1/inventory/picking-lists", { params }));
+}
+
+export function createPickingList(payload: {
+  salesOrderId?: string;
+  customerId?: string;
+  pickDate?: string;
+  location?: string;
+  notes?: string;
+  lines: Array<{ productId: string; requestedQty: string; binLocation?: string }>;
+}): Promise<PickingList> {
+  return data(http.post("/api/v1/inventory/picking-lists", payload));
+}
+
+export function updatePickingListStatus(id: string, status: PickingList["status"]): Promise<PickingList> {
+  return data(http.post(`/api/v1/inventory/picking-lists/${id}/status`, { status }));
+}
+
+export function listCountSheets(params: Record<string, string | number | undefined>): Promise<Page<InventoryCountSheet>> {
+  return data(http.get<ApiSuccess<Page<InventoryCountSheet>>>("/api/v1/inventory/count-sheets", { params }));
+}
+
+export function createCountSheet(payload: {
+  countDate?: string;
+  location?: string;
+  notes?: string;
+  lines: Array<{ productId: string; countedQty: string; notes?: string }>;
+}): Promise<InventoryCountSheet> {
+  return data(http.post("/api/v1/inventory/count-sheets", payload));
+}
+
+export function postCountSheet(id: string): Promise<InventoryCountSheet> {
+  return data(http.post(`/api/v1/inventory/count-sheets/${id}/post`));
+}
+
+export function listInventoryEntries(params: Record<string, string | number | undefined>): Promise<Page<InventoryMovement>> {
+  return data(http.get<ApiSuccess<Page<InventoryMovement>>>("/api/v1/inventory/entries", { params }));
+}
+
+export function createInventoryEntry(body: InventoryAdjustmentWrite): Promise<InventoryMovement> {
+  return data(http.post("/api/v1/inventory/entries", body));
+}
+
+export function listInventoryWithdrawals(params: Record<string, string | number | undefined>): Promise<Page<InventoryMovement>> {
+  return data(http.get<ApiSuccess<Page<InventoryMovement>>>("/api/v1/inventory/withdrawals", { params }));
+}
+
+export function createInventoryWithdrawal(body: InventoryAdjustmentWrite): Promise<InventoryMovement> {
+  return data(http.post("/api/v1/inventory/withdrawals", body));
+}

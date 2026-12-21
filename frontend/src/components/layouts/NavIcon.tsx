@@ -173,6 +173,11 @@ function iconFor(to: string): ReactNode {
         </>
       );
     case "/inventory":
+    case "/inventory/deliveries":
+    case "/inventory/picking-lists":
+    case "/inventory/count-sheets":
+    case "/inventory/entries":
+    case "/inventory/withdrawals":
       return (
         <>
           <rect x="3" y="3" width="18" height="5" rx="1" />
