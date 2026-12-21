@@ -254,3 +254,31 @@ export function createRenewalInvoice(id: string, body: RenewalInvoiceWrite): Pro
 export function deleteRenewal(id: string): Promise<{ id: string; deletedAt: string }> {
   return data(http.delete(`/api/v1/renewals/${id}`));
 }
+
+export interface RenewalAlertRunResult {
+  checkedCount: number;
+  tasksCreated: number;
+  statusUpdated: number;
+  alerts: Array<{
+    id: string;
+    renewalNumber: string;
+    title: string;
+    renewalType: string;
+    expiryDate: string;
+    customerName: string;
+    ownerName: string;
+    ownerEmail: string;
+    amount: string;
+    currencyCode: string;
+  }>;
+  createdTasks: Array<{
+    renewalNumber: string;
+    taskNumber: string;
+    assignedTo: string;
+    email: string;
+  }>;
+}
+
+export function runRenewalAlerts(withinDays = 30): Promise<RenewalAlertRunResult> {
+  return data(http.post("/api/v1/renewals/run-alerts", { withinDays }));
+}

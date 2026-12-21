@@ -257,6 +257,7 @@ export class RenewalsService {
         currencyCode: existing.currencyCode,
         notes: input.notes ?? `Generated from renewal ${existing.renewalNumber}`,
         terms: input.terms,
+        internalNotes: undefined,
         lines: [
           {
             productId: existing.productId ?? undefined,

@@ -3,7 +3,9 @@ import { listQuerySchema } from "../../common/pagination/list-query";
 import { validate } from "../../common/validation/validate";
 import { authenticate } from "../../middleware/authenticate";
 import { requirePermission } from "../../middleware/authorize";
+import type { PrismaClient } from "@prisma/client";
 import type { RenewalsController } from "./controller";
+import { attachRenewalAlertRoutes } from "./alerts";
 import {
   changeRenewalStatusSchema,
   convertRenewalInvoiceSchema,
@@ -13,9 +15,12 @@ import {
   updateRenewalSchema,
 } from "./validation";
 
-export function createRenewalsRouter(controller: RenewalsController): Router {
+export function createRenewalsRouter(controller: RenewalsController, db?: PrismaClient): Router {
   const router = Router();
   router.use(authenticate);
+  if (db) {
+    attachRenewalAlertRoutes(router, db);
+  }
 
   router.get("/", requirePermission("renewals:read"), validate({ query: renewalListQuerySchema }), controller.list);
   router.get("/form-options", requirePermission("renewals:read"), controller.formOptions);

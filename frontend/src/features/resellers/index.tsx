@@ -6,6 +6,9 @@ import { useDebouncedValue } from "@/hooks/useDebouncedValue.ts";
 import { queryKeys } from "@/lib/query-keys.ts";
 import { getApiErrorMessage } from "@/utils/api-error.ts";
 import { deleteReseller, listResellers, restoreReseller, type ResellerStatus, type ResellerSummary } from "./api.ts";
+import { getSalesSummaryReport } from "@/features/reports/index.tsx";
+import { formatMoney } from "@/features/sales/shared.tsx";
+import { Link } from "react-router-dom";
 import { ResellerListView, type ResellerListFilters } from "./reseller-list-view.tsx";
 
 export default function ResellersPage() {
@@ -48,6 +51,10 @@ export default function ResellersPage() {
   const resellers = useQuery({
     queryKey: queryKeys.list("resellers", params),
     queryFn: () => listResellers(params),
+  });
+  const performance = useQuery({
+    queryKey: ["reports", "sales-summary"],
+    queryFn: getSalesSummaryReport,
   });
 
   const remove = useMutation({
@@ -93,6 +100,41 @@ export default function ResellersPage() {
 
   return (
     <>
+      {(performance.data?.resellerPerformance ?? []).length > 0 ? (
+        <section className="mx-auto mb-5 w-full max-w-7xl rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          <div className="mb-3 flex items-center justify-between">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">Reseller Performance &amp; Rewards</h2>
+              <p className="text-xs text-slate-500">Top partner revenue, tagged invoices, and reward tiers</p>
+            </div>
+            <Link to="/reports" className="text-xs font-semibold text-brand-800 hover:underline">
+              Full Sales Report →
+            </Link>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {performance.data!.resellerPerformance.slice(0, 4).map((r) => (
+              <Link
+                key={r.id}
+                to={`/resellers/${r.id}`}
+                className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 transition hover:border-brand-300 hover:bg-white"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate font-semibold text-slate-900">{r.displayName}</span>
+                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                    {r.rewardTier}
+                  </span>
+                </div>
+                <p className="mt-1 text-base font-bold tabular-nums text-slate-950">
+                  {formatMoney(r.revenueBase, "PKR")}
+                </p>
+                <p className="mt-0.5 text-[11px] text-slate-500">
+                  {r.invoiceCount} inv · {r.customerCount} customers · Reward {formatMoney(r.estimatedReward, "PKR")}
+                </p>
+              </Link>
+            ))}
+          </div>
+        </section>
+      ) : null}
       <ResellerListView
         rows={rows}
         filters={filters}

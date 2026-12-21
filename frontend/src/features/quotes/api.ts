@@ -43,6 +43,15 @@ export const QUOTES_PERMISSIONS = {
   convert: "sales-orders:create",
 };
 
+export interface QuoteTermsConditions {
+  taxInclusivity: string;
+  whtRateSection: string;
+  forexSettlement: string;
+  paymentTermsType: string;
+  paymentTermsDays?: number | null;
+  customNotes?: string | null;
+}
+
 export interface QuoteCustomerRef {
   id: string;
   customerNumber: string;
@@ -75,6 +84,8 @@ export interface Quote {
   totalBase: string | null;
   notes: string | null;
   terms: string | null;
+  termsConditions?: QuoteTermsConditions | null;
+  assignedUserIds?: string[];
   acceptedAt: string | null;
   rejectedAt: string | null;
   cancelledAt: string | null;
@@ -116,6 +127,8 @@ export interface QuoteCreateWrite {
   paymentTermId?: string;
   notes?: string;
   terms?: string;
+  termsConditions?: QuoteTermsConditions;
+  assignedUserIds?: string[];
   lines: DocumentLineInput[];
 }
 

@@ -15,6 +15,7 @@ import {
 } from "./types";
 import type {
   ChangeInvoiceStatusInput,
+  ConvertInvoiceCurrencyInput,
   CreateInvoiceInput,
   InvoiceListQuery,
   UpdateInvoiceInput,
@@ -36,6 +37,7 @@ export class InvoicesService {
         q: query.q,
         status: query.status,
         saleCategory: query.saleCategory,
+        resellerId: query.resellerId,
         customerId: query.customerId,
         ownerUserId: query.ownerUserId,
         from: query.from,
@@ -101,6 +103,7 @@ export class InvoicesService {
       customerId: customer.id,
       contactId: input.contactId,
       opportunityId: input.opportunityId,
+      resellerId: input.resellerId ?? (customer as { resellerId?: string | null }).resellerId ?? null,
       ownerUserId,
       issueDate,
       dueDate,
@@ -192,6 +195,7 @@ export class InvoicesService {
       customerId: customer.id,
       contactId,
       opportunityId,
+      resellerId: resolveNullable(input.resellerId, existing.resellerId),
       ownerUserId,
       issueDate,
       dueDate,
@@ -300,6 +304,93 @@ export class InvoicesService {
       { status: existing.status },
     );
     return this.get(organizationId, id);
+  }
+
+  async convertCurrency(
+    organizationId: string,
+    actorId: string,
+    id: string,
+    input: ConvertInvoiceCurrencyInput,
+    meta: RequestMeta,
+  ) {
+    const existing = await this.get(organizationId, id);
+    if (existing.status !== "DRAFT") {
+      throw new ValidationFailedError({ status: ["Only draft invoices can be converted to another currency"] });
+    }
+    const targetCurrency = input.targetCurrencyCode.toUpperCase();
+    await this.requireCurrency(targetCurrency);
+    const rate = new Prisma.Decimal(input.exchangeRate);
+
+    const convertedLines: InvoiceLineWriteData[] = existing.lines.map((line, index) => {
+      const nextUnitPrice = new Prisma.Decimal(line.unitPrice).mul(rate).toDecimalPlaces(4).toFixed(4);
+      const money = computeLineMoney({
+        quantity: line.quantity.toFixed(4),
+        unitPrice: nextUnitPrice,
+        discountPercent: line.discountPercent.toFixed(4),
+        taxRate: line.taxRate.toFixed(4),
+        pricesIncludeTax: false,
+      });
+      return {
+        productId: line.productId,
+        productCode: line.productCode,
+        productName: line.productName,
+        description: line.description,
+        unitOfMeasure: line.unitOfMeasure,
+        quantity: line.quantity.toFixed(4),
+        unitPrice: nextUnitPrice,
+        discountPercent: line.discountPercent.toFixed(4),
+        taxCodeId: line.taxCodeId,
+        taxCode: line.taxCode,
+        taxRate: line.taxRate.toFixed(4),
+        lineSubtotal: money.lineSubtotal,
+        lineDiscount: money.lineDiscount,
+        lineTax: money.lineTax,
+        lineTotal: money.lineTotal,
+        cogsAmount: new Prisma.Decimal(line.cogsAmount ?? 0).mul(rate).toDecimalPlaces(4).toFixed(4),
+        sortOrder: line.sortOrder ?? index,
+      };
+    });
+    const money = computeDocumentMoney(convertedLines);
+
+    const updated = await this.repository.update(organizationId, id, actorId, {
+      customerId: existing.customerId,
+      contactId: existing.contactId,
+      opportunityId: existing.opportunityId,
+      resellerId: existing.resellerId,
+      ownerUserId: existing.ownerUserId,
+      issueDate: existing.issueDate.toISOString().slice(0, 10),
+      dueDate: existing.dueDate ? existing.dueDate.toISOString().slice(0, 10) : null,
+      customerReference: existing.customerReference,
+      currencyCode: targetCurrency,
+      exchangeRateToBase: "1",
+      baseCurrencyCode: targetCurrency,
+      paymentTermId: existing.paymentTermId,
+      saleCategory: existing.saleCategory,
+      namingMode: existing.namingMode,
+      subtotal: money.subtotal,
+      discountTotal: money.discountTotal,
+      taxTotal: money.taxTotal,
+      total: money.total,
+      totalBase: money.total,
+      cogsTotal: new Prisma.Decimal(existing.cogsTotal ?? 0).mul(rate).toDecimalPlaces(4).toFixed(4),
+      amountPaid: existing.amountPaid.toString(),
+      notes: existing.notes,
+      terms: existing.terms,
+      lines: convertedLines,
+    });
+
+    await this.record(
+      organizationId,
+      actorId,
+      "invoices.currency.converted",
+      "invoice",
+      id,
+      meta,
+      { fromCurrency: existing.currencyCode, toCurrency: targetCurrency, exchangeRate: rate.toString(), total: money.total },
+      { currencyCode: existing.currencyCode, total: existing.total.toString() },
+    );
+
+    return updated;
   }
 
   async listAudit(organizationId: string, id: string, limit: number, cursor?: string) {

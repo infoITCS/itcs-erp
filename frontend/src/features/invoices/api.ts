@@ -64,6 +64,7 @@ export interface Invoice {
   customerId: string;
   contactId: string | null;
   opportunityId: string | null;
+  resellerId?: string | null;
   ownerUserId: string;
   status: InvoiceStatus;
   saleCategory?: InvoiceSaleCategoryCode;
@@ -84,6 +85,10 @@ export interface Invoice {
   amountPaid: string;
   notes: string | null;
   terms: string | null;
+  salesTaxSubmitted?: boolean;
+  taxSubmissionDate?: string | null;
+  taxExchangeRate?: string | null;
+  internalNotes?: string | null;
   sentAt: string | null;
   paidAt: string | null;
   voidedAt: string | null;
@@ -95,6 +100,7 @@ export interface Invoice {
   customer?: { id: string; customerNumber: string; displayName: string; email: string | null; status: string };
   contact?: { id: string; displayName: string; email: string | null } | null;
   opportunity?: { id: string; opportunityNumber: string; title: string; stage: string } | null;
+  reseller?: { id: string; resellerNumber: string; displayName: string; defaultCommissionPercent: string | null } | null;
   sourceSalesOrder?: { id: string; salesOrderNumber: string; status: string; total: string } | null;
   owner?: OwnerRef | null;
   currency?: CurrencyRef | null;
@@ -105,18 +111,20 @@ export interface Invoice {
 }
 
 export interface InvoiceFormOptions {
-  customers: CustomerOption[];
+  customers: Array<CustomerOption & { resellerId?: string | null }>;
   owners: OwnerRef[];
   currencies: CurrencyRef[];
   paymentTerms: PaymentTermRef[];
   taxCodes: TaxCodeOption[];
   products: ProductOption[];
   salesOrders: Array<{ id: string; salesOrderNumber: string; customerId: string; currencyCode: string; total: string }>;
+  resellers?: Array<{ id: string; resellerNumber: string; displayName: string; defaultCommissionPercent: string | null }>;
   statuses: Array<{ value: InvoiceStatus; label: string }>;
 }
 
 export interface InvoiceCreateWrite {
   customerId: string;
+  resellerId?: string;
   sourceSalesOrderId?: string;
   ownerUserId?: string;
   issueDate?: string;
@@ -128,6 +136,10 @@ export interface InvoiceCreateWrite {
   namingMode?: InvoiceNamingMode;
   notes?: string;
   terms?: string;
+  salesTaxSubmitted?: boolean;
+  taxSubmissionDate?: string;
+  taxExchangeRate?: number;
+  internalNotes?: string;
   lines: DocumentLineInput[];
 }
 

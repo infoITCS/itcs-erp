@@ -38,6 +38,12 @@ export default function QuoteFormPage() {
   const [paymentTermId, setPaymentTermId] = useState("");
   const [notes, setNotes] = useState("");
   const [terms, setTerms] = useState("");
+  const [taxInclusivity, setTaxInclusivity] = useState("INCLUSIVE_OF_ALL_TAXES");
+  const [whtRateSection, setWhtRateSection] = useState("4_PCT_SEC_153_1_B");
+  const [forexSettlement, setForexSettlement] = useState("FOREX_PK_NBP_TT_SELLING");
+  const [paymentTermsType, setPaymentTermsType] = useState("ADVANCE_100_WITH_PO");
+  const [paymentTermsDays, setPaymentTermsDays] = useState("30");
+  const [assignedUserIds, setAssignedUserIds] = useState<string[]>([]);
   const [lines, setLines] = useState<DocumentLineInput[]>([emptyLine()]);
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<{ customerId?: string; lines?: string }>({});
@@ -73,6 +79,14 @@ export default function QuoteFormPage() {
     setPaymentTermId(quote.paymentTermId ?? "");
     setNotes(quote.notes ?? "");
     setTerms(quote.terms ?? "");
+    if (quote.termsConditions) {
+      setTaxInclusivity(quote.termsConditions.taxInclusivity || "INCLUSIVE_OF_ALL_TAXES");
+      setWhtRateSection(quote.termsConditions.whtRateSection || "4_PCT_SEC_153_1_B");
+      setForexSettlement(quote.termsConditions.forexSettlement || "FOREX_PK_NBP_TT_SELLING");
+      setPaymentTermsType(quote.termsConditions.paymentTermsType || "ADVANCE_100_WITH_PO");
+      setPaymentTermsDays(quote.termsConditions.paymentTermsDays != null ? String(quote.termsConditions.paymentTermsDays) : "30");
+    }
+    setAssignedUserIds(quote.assignedUserIds ?? []);
     setLines(
       (quote.lines ?? []).map((line) => ({
         productId: line.productId ?? undefined,
@@ -130,6 +144,14 @@ export default function QuoteFormPage() {
       paymentTermId: paymentTermId || undefined,
       notes: notes || undefined,
       terms: terms || undefined,
+      termsConditions: {
+        taxInclusivity,
+        whtRateSection,
+        forexSettlement,
+        paymentTermsType,
+        paymentTermsDays: paymentTermsType === "NET_DAYS" ? Number(paymentTermsDays || 30) : null,
+      },
+      assignedUserIds,
       lines: lines.map((line) => ({
         productId: line.productId,
         productCode: line.productCode,
@@ -319,6 +341,129 @@ export default function QuoteFormPage() {
               onChange={(event) => setTerms(event.target.value)}
             />
           </FormField>
+        </div>
+
+        <div className="border-t border-slate-100 pt-4">
+          <h2 className="mb-3 text-sm font-semibold text-slate-900">
+            Mandatory Terms &amp; Conditions <span className="text-red-600">*</span>
+          </h2>
+          <div className="overflow-x-auto rounded-lg border border-slate-200">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-50 text-xs uppercase text-slate-600">
+                <tr>
+                  <th className="px-3 py-2">Clause</th>
+                  <th className="px-3 py-2">Selection / Agreed Term</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                <tr>
+                  <td className="px-3 py-2 font-medium text-slate-700">1. Price &amp; Tax Inclusivity</td>
+                  <td className="px-3 py-2">
+                    <select
+                      aria-label="Price and Tax Inclusivity"
+                      className="h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-sm"
+                      value={taxInclusivity}
+                      onChange={(e) => setTaxInclusivity(e.target.value)}
+                      required
+                    >
+                      <option value="INCLUSIVE_OF_ALL_TAXES">Price is inclusive of all taxes / Cash Payment</option>
+                      <option value="EXCLUSIVE_OF_TAXES">Price is exclusive of applicable taxes</option>
+                      <option value="CUSTOM">Flexible / Custom (see Terms)</option>
+                    </select>
+                  </td>
+                </tr>
+                <tr>
+                  <td className="px-3 py-2 font-medium text-slate-700">2. Income Withholding Tax (ITO)</td>
+                  <td className="px-3 py-2">
+                    <select
+                      aria-label="Income Withholding Tax"
+                      className="h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-sm"
+                      value={whtRateSection}
+                      onChange={(e) => setWhtRateSection(e.target.value)}
+                      required
+                    >
+                      <option value="4_PCT_SEC_153_1_B">4% u/s 153(1)(b) Income Tax Ordinance (IT-enabled services)</option>
+                      <option value="5_5_PCT_SEC_153_1_A">5.5% u/s 153(1)(a) Income Tax Ordinance (Supplies)</option>
+                      <option value="EXEMPT">Tax Exempt (Certificate Attached)</option>
+                    </select>
+                  </td>
+                </tr>
+                <tr>
+                  <td className="px-3 py-2 font-medium text-slate-700">3. PKR / Forex Settlement Rate</td>
+                  <td className="px-3 py-2">
+                    <select
+                      aria-label="Forex Settlement Rate"
+                      className="h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-sm"
+                      value={forexSettlement}
+                      onChange={(e) => setForexSettlement(e.target.value)}
+                      required
+                    >
+                      <option value="FOREX_PK_NBP_TT_SELLING">PKR at Forex.pk / NBP open-market TT selling rate at settlement</option>
+                      <option value="FIXED_PKR">Fixed PKR (No FX adjustment)</option>
+                      <option value="CUSTOM">Flexible / Custom (see Terms)</option>
+                    </select>
+                  </td>
+                </tr>
+                <tr>
+                  <td className="px-3 py-2 font-medium text-slate-700">4. Payment Terms</td>
+                  <td className="px-3 py-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <select
+                        aria-label="Payment Terms Type"
+                        className="h-9 flex-1 rounded-md border border-slate-300 bg-white px-2 text-sm"
+                        value={paymentTermsType}
+                        onChange={(e) => setPaymentTermsType(e.target.value)}
+                        required
+                      >
+                        <option value="ADVANCE_100_WITH_PO">100% advance payment along with Purchase Order</option>
+                        <option value="NET_DAYS">Agreed Net Payment Days (15 / 30 / 45 / 60 / 90)</option>
+                        <option value="CUSTOM">Flexible / Custom (see Terms)</option>
+                      </select>
+                      {paymentTermsType === "NET_DAYS" ? (
+                        <select
+                          aria-label="Net Payment Days"
+                          className="h-9 w-28 rounded-md border border-slate-300 bg-white px-2 text-sm"
+                          value={paymentTermsDays}
+                          onChange={(e) => setPaymentTermsDays(e.target.value)}
+                        >
+                          <option value="15">15 Days</option>
+                          <option value="30">30 Days</option>
+                          <option value="45">45 Days</option>
+                          <option value="60">60 Days</option>
+                          <option value="90">90 Days</option>
+                        </select>
+                      ) : null}
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div className="mt-4">
+            <label className="mb-1 block text-xs font-medium text-slate-700">
+              Assigned User(s) — Tagged until invoice is settled
+            </label>
+            <div className="flex flex-wrap gap-2 rounded-md border border-slate-200 p-2">
+              {(formOptions.data?.owners ?? []).map((user) => {
+                const checked = assignedUserIds.includes(user.id);
+                return (
+                  <label key={user.id} className="inline-flex cursor-pointer items-center gap-1.5 rounded bg-slate-50 px-2 py-1 text-xs text-slate-700 hover:bg-slate-100">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={(e) =>
+                        setAssignedUserIds((prev) =>
+                          e.target.checked ? [...prev, user.id] : prev.filter((id) => id !== user.id),
+                        )
+                      }
+                    />
+                    {user.firstName} {user.lastName}
+                  </label>
+                );
+              })}
+            </div>
+          </div>
         </div>
 
         <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 pt-4">

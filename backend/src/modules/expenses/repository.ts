@@ -43,6 +43,8 @@ interface ExpenseRecord {
   expenseNumber: string;
   ownerUserId: string;
   vendorId: string | null;
+  invoiceId: string | null;
+  projectId: string | null;
   accountingCategoryId: string | null;
   payee: string;
   notes: string | null;
@@ -514,6 +516,8 @@ const expenseListSelect = {
   expenseNumber: true,
   ownerUserId: true,
   vendorId: true,
+  invoiceId: true,
+  projectId: true,
   accountingCategoryId: true,
   payee: true,
   status: true,
@@ -892,6 +896,8 @@ export class ExpensesRepository extends BaseRepository {
           expenseNumber,
           ownerUserId: input.employeeId,
           vendorId: input.vendorId ?? null,
+          invoiceId: (input as { invoiceId?: string | null }).invoiceId ?? null,
+          projectId: (input as { projectId?: string | null }).projectId ?? null,
           accountingCategoryId: input.categoryId ?? null,
           payee: input.merchant,
           notes: input.description ?? null,
@@ -967,6 +973,12 @@ export class ExpensesRepository extends BaseRepository {
         data: {
           ownerUserId: input.employeeId,
           vendorId: input.vendorId ?? null,
+          ...((input as { invoiceId?: string | null }).invoiceId !== undefined
+            ? { invoiceId: (input as { invoiceId?: string | null }).invoiceId ?? null }
+            : {}),
+          ...((input as { projectId?: string | null }).projectId !== undefined
+            ? { projectId: (input as { projectId?: string | null }).projectId ?? null }
+            : {}),
           accountingCategoryId: input.categoryId ?? null,
           payee: input.merchant,
           notes: input.description ?? null,

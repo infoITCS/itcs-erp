@@ -18,6 +18,6 @@ export function createRenewalsModule(deps: ModuleDependencies): AppModule {
   return {
     name: "renewals",
     basePath: "/renewals",
-    router: createRenewalsRouter(controller),
+    router: createRenewalsRouter(controller, deps.db),
   };
 }

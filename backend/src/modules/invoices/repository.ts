@@ -35,6 +35,7 @@ const invoiceListSelect = {
   customerId: true,
   contactId: true,
   opportunityId: true,
+  resellerId: true,
   ownerUserId: true,
   status: true,
   saleCategory: true,
@@ -55,6 +56,10 @@ const invoiceListSelect = {
   amountPaid: true,
   notes: true,
   terms: true,
+  salesTaxSubmitted: true,
+  taxSubmissionDate: true,
+  taxExchangeRate: true,
+  internalNotes: true,
   sentAt: true,
   paidAt: true,
   voidedAt: true,
@@ -66,6 +71,7 @@ const invoiceListSelect = {
   customer: { select: { id: true, customerNumber: true, displayName: true, email: true, status: true } },
   contact: { select: { id: true, displayName: true, email: true } },
   opportunity: { select: { id: true, opportunityNumber: true, title: true, stage: true } },
+  reseller: { select: { id: true, resellerNumber: true, displayName: true, defaultCommissionPercent: true } },
   sourceSalesOrder: { select: { id: true, salesOrderNumber: true, status: true, total: true } },
   owner: { select: { id: true, firstName: true, lastName: true, email: true } },
   currency: { select: { code: true, symbol: true } },
@@ -89,6 +95,7 @@ export interface InvoiceWriteData {
   customerId: string;
   contactId?: string | null;
   opportunityId?: string | null;
+  resellerId?: string | null;
   ownerUserId: string;
   issueDate: string;
   dueDate?: string | null;
@@ -108,6 +115,10 @@ export interface InvoiceWriteData {
   amountPaid?: string;
   notes?: string | null;
   terms?: string | null;
+  salesTaxSubmitted?: boolean;
+  taxSubmissionDate?: string | null;
+  taxExchangeRate?: number | string | null;
+  internalNotes?: string | null;
   lines: InvoiceLineWriteData[];
 }
 
@@ -160,6 +171,7 @@ export class InvoicesRepository extends BaseRepository {
         currencyCode: true,
         paymentTermId: true,
         pricesIncludeTax: true,
+        resellerId: true,
       },
     });
   }
@@ -246,12 +258,12 @@ export class InvoicesRepository extends BaseRepository {
   }
 
   async formOptions(organizationId: string) {
-    const [customers, owners, currencies, paymentTerms, taxCodes, products, salesOrders] = await Promise.all([
+    const [customers, owners, currencies, paymentTerms, taxCodes, products, salesOrders, resellers] = await Promise.all([
       this.db.customer.findMany({
         where: { organizationId, deletedAt: null, status: "ACTIVE" },
         orderBy: { displayName: "asc" },
         take: 500,
-        select: { id: true, customerNumber: true, displayName: true, currencyCode: true, paymentTermId: true, pricesIncludeTax: true },
+        select: { id: true, customerNumber: true, displayName: true, currencyCode: true, paymentTermId: true, pricesIncludeTax: true, resellerId: true },
       }),
       this.db.user.findMany({
         where: { status: "ACTIVE", memberships: { some: { organizationId, status: "ACTIVE" } } },
@@ -299,6 +311,12 @@ export class InvoicesRepository extends BaseRepository {
         take: 200,
         select: { id: true, salesOrderNumber: true, customerId: true, currencyCode: true, total: true },
       }),
+      this.db.reseller.findMany({
+        where: { organizationId, deletedAt: null, status: "ACTIVE" },
+        orderBy: { displayName: "asc" },
+        take: 200,
+        select: { id: true, resellerNumber: true, displayName: true, defaultCommissionPercent: true },
+      }),
     ]);
 
     return {
@@ -308,6 +326,7 @@ export class InvoicesRepository extends BaseRepository {
       paymentTerms,
       taxCodes,
       salesOrders,
+      resellers,
       products: products.map((product) => ({
         id: product.id,
         code: product.code,
@@ -356,6 +375,7 @@ export class InvoicesRepository extends BaseRepository {
           customerId: input.customerId,
           contactId: input.contactId ?? null,
           opportunityId: input.opportunityId ?? null,
+          resellerId: input.resellerId ?? null,
           ownerUserId: input.ownerUserId,
           status: "DRAFT",
           issueDate: dateOnly(input.issueDate),
@@ -376,6 +396,10 @@ export class InvoicesRepository extends BaseRepository {
           amountPaid: input.amountPaid ?? "0",
           notes: input.notes ?? null,
           terms: input.terms ?? null,
+          salesTaxSubmitted: input.salesTaxSubmitted ?? false,
+          taxSubmissionDate: input.taxSubmissionDate ? dateOnly(input.taxSubmissionDate) : null,
+          taxExchangeRate: input.taxExchangeRate ?? null,
+          internalNotes: input.internalNotes ?? null,
           createdById: actorId,
           updatedById: actorId,
           lines: {
@@ -405,6 +429,7 @@ export class InvoicesRepository extends BaseRepository {
           customerId: input.customerId,
           contactId: input.contactId ?? null,
           opportunityId: input.opportunityId ?? null,
+          resellerId: input.resellerId ?? null,
           ownerUserId: input.ownerUserId,
           issueDate: dateOnly(input.issueDate),
           dueDate: input.dueDate ? dateOnly(input.dueDate) : null,
@@ -424,6 +449,12 @@ export class InvoicesRepository extends BaseRepository {
           amountPaid: input.amountPaid ?? "0",
           notes: input.notes ?? null,
           terms: input.terms ?? null,
+          ...(input.salesTaxSubmitted !== undefined ? { salesTaxSubmitted: input.salesTaxSubmitted } : {}),
+          ...(input.taxSubmissionDate !== undefined
+            ? { taxSubmissionDate: input.taxSubmissionDate ? dateOnly(input.taxSubmissionDate) : null }
+            : {}),
+          ...(input.taxExchangeRate !== undefined ? { taxExchangeRate: input.taxExchangeRate ?? null } : {}),
+          ...(input.internalNotes !== undefined ? { internalNotes: input.internalNotes ?? null } : {}),
           updatedById: actorId,
           lines: {
             create: input.lines.map((line) => ({ ...line, organizationId })),

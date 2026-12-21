@@ -14,7 +14,9 @@ import {
   deleteRenewal,
   getRenewalFormOptions,
   listRenewals,
+  runRenewalAlerts,
   type Renewal,
+  type RenewalAlertRunResult,
   type RenewalStatus,
   type RenewalType,
 } from "./api.ts";
@@ -69,6 +71,7 @@ export default function RenewalsPage() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [cursors, setCursors] = useState<Array<string | undefined>>([undefined]);
   const [pendingDelete, setPendingDelete] = useState<Renewal | null>(null);
+  const [alertResult, setAlertResult] = useState<RenewalAlertRunResult | null>(null);
   const debouncedQ = useDebouncedValue(filters.q, 300);
   const cursor = cursors.at(-1);
 
@@ -87,6 +90,14 @@ export default function RenewalsPage() {
   };
 
   const renewals = useQuery({ queryKey: queryKeys.list("renewals", params), queryFn: () => listRenewals(params) });
+  const runAlerts = useMutation({
+    mutationFn: () => runRenewalAlerts(30),
+    onSuccess: async (res) => {
+      setAlertResult(res);
+      await queryClient.invalidateQueries({ queryKey: ["renewals"] });
+      await queryClient.invalidateQueries({ queryKey: ["tasks"] });
+    },
+  });
   const formOptions = useQuery({
     queryKey: ["renewals", "form-options"],
     queryFn: getRenewalFormOptions,
@@ -173,15 +184,55 @@ export default function RenewalsPage() {
               </div>
             </div>
           </div>
-          {canCreate ? (
-            <Link to="/renewals/new">
-              <Button className="h-11 gap-2 bg-brand-800 px-5 text-sm font-semibold shadow-lg shadow-brand-800/20 hover:bg-brand-900">
-                <Icon name="plus" className="h-4 w-4" /> New renewal
+          <div className="flex flex-wrap items-center gap-2">
+            {canEdit ? (
+              <Button
+                variant="secondary"
+                className="h-11 gap-2 rounded-xl border-amber-300 bg-amber-50 px-4 text-sm font-semibold text-amber-900 hover:bg-amber-100"
+                disabled={runAlerts.isPending}
+                onClick={() => runAlerts.mutate()}
+              >
+                {runAlerts.isPending ? "Scanning…" : "Run Renewal Alerts & Assign Tasks"}
               </Button>
-            </Link>
-          ) : null}
+            ) : null}
+            {canCreate ? (
+              <Link to="/renewals/new">
+                <Button className="h-11 gap-2 bg-brand-800 px-5 text-sm font-semibold shadow-lg shadow-brand-800/20 hover:bg-brand-900">
+                  <Icon name="plus" className="h-4 w-4" /> New renewal
+                </Button>
+              </Link>
+            ) : null}
+          </div>
         </div>
       </header>
+
+      {alertResult ? (
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/80 p-4 text-sm text-emerald-950">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-semibold">
+              Renewal Workflow Executed: {alertResult.checkedCount} due/overdue checked · {alertResult.tasksCreated} tasks auto-assigned · {alertResult.statusUpdated} marked expired
+            </p>
+            <button
+              type="button"
+              className="text-xs font-semibold text-emerald-800 hover:underline"
+              onClick={() => setAlertResult(null)}
+            >
+              Dismiss
+            </button>
+          </div>
+          {alertResult.createdTasks.length > 0 ? (
+            <ul className="mt-2 space-y-1 text-xs text-emerald-900">
+              {alertResult.createdTasks.map((t) => (
+                <li key={t.taskNumber}>
+                  <span className="font-mono font-semibold">{t.taskNumber}</span> assigned to{" "}
+                  <span className="font-semibold">{t.assignedTo}</span> ({t.email}) for{" "}
+                  <span className="font-mono">{t.renewalNumber}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <MetricCard label="Active" value={String(activeCount)} detail="Live agreements" tone="emerald" />

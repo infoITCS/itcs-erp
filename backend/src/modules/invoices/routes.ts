@@ -6,6 +6,7 @@ import { requireAnyPermission, requirePermission } from "../../middleware/author
 import type { InvoicesController } from "./controller";
 import {
   changeInvoiceStatusSchema,
+  convertInvoiceCurrencySchema,
   createInvoiceSchema,
   invoiceIdParamSchema,
   invoiceListQuerySchema,
@@ -49,6 +50,12 @@ export function createInvoicesRouter(controller: InvoicesController): Router {
     requirePermission("invoices:update"),
     validate({ params: invoiceIdParamSchema, body: changeInvoiceStatusSchema }),
     controller.changeStatus,
+  );
+  router.post(
+    "/:id/convert-currency",
+    requirePermission("invoices:update"),
+    validate({ params: invoiceIdParamSchema, body: convertInvoiceCurrencySchema }),
+    controller.convertCurrency,
   );
   router.get(
     "/:id/audit",

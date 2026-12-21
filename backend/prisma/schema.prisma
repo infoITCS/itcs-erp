@@ -1396,6 +1396,7 @@ model Reseller {
   contacts      ResellerContact[]
   customers     Customer[]
   opportunities Opportunity[]
+  invoices      Invoice[]
 
   @@index([organizationId, createdAt, id])
   @@index([organizationId, status, createdAt])
@@ -1887,6 +1888,8 @@ model Quote {
   totalBase          Decimal?    @map("total_base") @db.Decimal(19, 4)
   notes              String?     @db.VarChar(4000)
   terms              String?     @db.VarChar(4000)
+  termsConditions    Json?       @map("terms_conditions")
+  assignedUserIds    String[]    @default([]) @map("assigned_user_ids") @db.Uuid
   sentAt             DateTime?   @map("sent_at") @db.Timestamptz(6)
   acceptedAt         DateTime?   @map("accepted_at") @db.Timestamptz(6)
   rejectedAt         DateTime?   @map("rejected_at") @db.Timestamptz(6)
@@ -2054,6 +2057,7 @@ model Invoice {
   customerId         String        @map("customer_id") @db.Uuid
   contactId          String?       @map("contact_id") @db.Uuid
   opportunityId      String?       @map("opportunity_id") @db.Uuid
+  resellerId         String?       @map("reseller_id") @db.Uuid
   ownerUserId        String        @map("owner_user_id") @db.Uuid
   status             InvoiceStatus       @default(DRAFT)
   saleCategory       InvoiceSaleCategory @default(DSR) @map("sale_category")
@@ -2074,6 +2078,10 @@ model Invoice {
   amountPaid         Decimal       @default(0) @map("amount_paid") @db.Decimal(19, 4)
   notes              String?       @db.VarChar(4000)
   terms              String?       @db.VarChar(4000)
+  salesTaxSubmitted  Boolean       @default(false) @map("sales_tax_submitted")
+  taxSubmissionDate  DateTime?     @map("tax_submission_date") @db.Date
+  taxExchangeRate    Decimal?      @map("tax_exchange_rate") @db.Decimal(19, 8)
+  internalNotes      String?       @map("internal_notes") @db.VarChar(4000)
   sentAt             DateTime?     @map("sent_at") @db.Timestamptz(6)
   paidAt             DateTime?     @map("paid_at") @db.Timestamptz(6)
   voidedAt           DateTime?     @map("voided_at") @db.Timestamptz(6)
@@ -2088,6 +2096,7 @@ model Invoice {
   customer         Customer      @relation(fields: [customerId], references: [id])
   contact          Contact?      @relation(fields: [contactId], references: [id])
   opportunity      Opportunity?  @relation(fields: [opportunityId], references: [id])
+  reseller         Reseller?     @relation(fields: [resellerId], references: [id])
   owner            User          @relation("InvoiceOwner", fields: [ownerUserId], references: [id])
   currency         Currency      @relation(fields: [currencyCode], references: [code])
   paymentTerm      PaymentTerm?  @relation(fields: [paymentTermId], references: [id])
@@ -2221,6 +2230,8 @@ model Project {
   deletedAt            DateTime?       @map("deleted_at") @db.Timestamptz(6)
   createdAt            DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt            DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  expenses             Expense[]
 
   @@unique([organizationId, projectNumber])
   @@unique([organizationId, salesOrderId])
@@ -2817,6 +2828,7 @@ model Expense {
   expenseNumber           String               @map("expense_number") @db.VarChar(32)
   vendorId                String?              @map("vendor_id") @db.Uuid
   invoiceId               String?              @map("invoice_id") @db.Uuid
+  projectId               String?              @map("project_id") @db.Uuid
   accountingCategoryId    String?              @map("accounting_category_id") @db.Uuid
   ownerUserId             String               @map("owner_user_id") @db.Uuid
   status                  ExpenseStatus        @default(DRAFT)
@@ -2853,6 +2865,7 @@ model Expense {
   organization       Organization        @relation(fields: [organizationId], references: [id])
   vendor             Vendor?             @relation(fields: [vendorId], references: [id])
   invoice            Invoice?            @relation("InvoiceWhtExpenses", fields: [invoiceId], references: [id])
+  project            Project?            @relation(fields: [projectId], references: [id])
   whtPayments        Payment[]           @relation("PaymentWhtExpense")
   accountingCategory AccountingCategory? @relation(fields: [accountingCategoryId], references: [id])
   owner              User                @relation("ExpenseOwner", fields: [ownerUserId], references: [id])

@@ -49,6 +49,8 @@ const quoteListSelect = {
   totalBase: true,
   notes: true,
   terms: true,
+  termsConditions: true,
+  assignedUserIds: true,
   sentAt: true,
   acceptedAt: true,
   rejectedAt: true,
@@ -97,6 +99,8 @@ export interface QuoteWriteData {
   totalBase?: string | null;
   notes?: string | null;
   terms?: string | null;
+  termsConditions?: Record<string, unknown> | null;
+  assignedUserIds?: string[];
   lines: QuoteLineWriteData[];
 }
 
@@ -319,6 +323,8 @@ export class QuotesRepository extends BaseRepository {
           totalBase: input.totalBase ?? null,
           notes: input.notes ?? null,
           terms: input.terms ?? null,
+          termsConditions: (input.termsConditions ?? undefined) as Prisma.InputJsonValue | undefined,
+          assignedUserIds: input.assignedUserIds ?? [],
           createdById: actorId,
           updatedById: actorId,
           lines: {
@@ -363,6 +369,10 @@ export class QuotesRepository extends BaseRepository {
           totalBase: input.totalBase ?? null,
           notes: input.notes ?? null,
           terms: input.terms ?? null,
+          ...(input.termsConditions !== undefined
+            ? { termsConditions: input.termsConditions as Prisma.InputJsonValue }
+            : {}),
+          ...(input.assignedUserIds !== undefined ? { assignedUserIds: input.assignedUserIds } : {}),
           updatedById: actorId,
           lines: {
             create: input.lines.map((line) => ({ ...line, organizationId })),

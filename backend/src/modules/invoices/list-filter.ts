@@ -6,6 +6,7 @@ export interface InvoiceListFilter {
   q?: string;
   status?: InvoiceStatusValue;
   saleCategory?: InvoiceSaleCategoryCode;
+  resellerId?: string;
   customerId?: string;
   ownerUserId?: string;
   from?: string;
@@ -21,6 +22,7 @@ export function buildInvoiceListWhere(filter: InvoiceListFilter): Prisma.Invoice
     ...(filter.includeDeleted ? {} : { deletedAt: null }),
     ...(filter.status ? { status: filter.status } : {}),
     ...(filter.saleCategory ? { saleCategory: filter.saleCategory } : {}),
+    ...(filter.resellerId ? { resellerId: filter.resellerId } : {}),
     ...(filter.customerId ? { customerId: filter.customerId } : {}),
     ...(filter.ownerUserId ? { ownerUserId: filter.ownerUserId } : {}),
     ...(filter.from || filter.to

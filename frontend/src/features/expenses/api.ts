@@ -210,6 +210,8 @@ export interface Expense {
   employeeId: string;
   ownerUserId: string;
   vendorId: string | null;
+  invoiceId?: string | null;
+  projectId?: string | null;
   categoryId: string | null;
   accountingCategoryId: string | null;
   merchant: string;
@@ -296,6 +298,8 @@ export interface ExpenseWrite {
   ownerUserId?: string;
   reportId?: string;
   vendorId?: string;
+  invoiceId?: string;
+  projectId?: string;
   categoryId?: string;
   accountingCategoryId?: string;
   expenseDate?: string;
@@ -321,6 +325,8 @@ export interface ExpenseUpdate {
   ownerUserId?: string | null;
   reportId?: string | null;
   vendorId?: string | null;
+  invoiceId?: string | null;
+  projectId?: string | null;
   categoryId?: string | null;
   accountingCategoryId?: string | null;
   expenseDate?: string | null;

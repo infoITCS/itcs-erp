@@ -293,6 +293,7 @@ export function LinesEditor({
         <thead>
           <tr className="border-b border-slate-200 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
             <th className="px-2 py-2">Product / description <span className="text-red-600" aria-hidden="true">*</span></th>
+            <th className="w-28 px-2 py-2">Unit</th>
             <th className="w-24 px-2 py-2 text-right">Qty</th>
             <th className="w-32 px-2 py-2 text-right">Unit price</th>
             <th className="w-24 px-2 py-2 text-right">Disc %</th>
@@ -339,6 +340,30 @@ export function LinesEditor({
                     disabled={disabled}
                     onChange={(event) => update(index, { description: event.target.value || undefined })}
                   />
+                </td>
+                <td className="px-2 py-2">
+                  <input
+                    aria-label={`Unit for line ${index + 1}`}
+                    list="erp-unit-options"
+                    placeholder="Unit"
+                    className="h-9 w-full rounded-md border border-slate-300 px-2 text-sm disabled:bg-slate-50"
+                    value={line.unitOfMeasure ?? ""}
+                    disabled={disabled}
+                    onChange={(event) => update(index, { unitOfMeasure: event.target.value || undefined })}
+                  />
+                  <datalist id="erp-unit-options">
+                    <option value="Monthly" />
+                    <option value="Yearly" />
+                    <option value="2 Years" />
+                    <option value="3 Years" />
+                    <option value="Piece" />
+                    <option value="Day" />
+                    <option value="Feet" />
+                    <option value="Hour" />
+                    <option value="License" />
+                    <option value="Service" />
+                    <option value="Job" />
+                  </datalist>
                 </td>
                 <td className="px-2 py-2">
                   <input

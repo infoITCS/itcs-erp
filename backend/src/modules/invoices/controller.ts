@@ -7,6 +7,7 @@ import type { RequestMeta } from "../auth/types";
 import type { InvoicesService } from "./service";
 import type {
   ChangeInvoiceStatusInput,
+  ConvertInvoiceCurrencyInput,
   CreateInvoiceInput,
   InvoiceListQuery,
   UpdateInvoiceInput,
@@ -92,6 +93,19 @@ export class InvoicesController {
       meta(req),
     );
     sendSuccess(res, { message: "Invoice status updated", data: invoice });
+  });
+
+  convertCurrency = asyncHandler(async (req: Request, res: Response) => {
+    const params = req.validated?.params as { id: string };
+    const body = req.validated?.body as ConvertInvoiceCurrencyInput;
+    const invoice = await this.invoicesService.convertCurrency(
+      organizationId(req),
+      actorId(req),
+      params.id,
+      body,
+      meta(req),
+    );
+    sendSuccess(res, { message: "Invoice currency converted", data: invoice });
   });
 
   listAudit = asyncHandler(async (req: Request, res: Response) => {

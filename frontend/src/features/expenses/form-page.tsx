@@ -45,6 +45,8 @@ export default function ExpenseFormPage() {
   const [employeeId, setEmployeeId] = useState(searchParams.get("employeeId") ?? "");
   const [merchant, setMerchant] = useState("");
   const [vendorId, setVendorId] = useState(searchParams.get("vendorId") ?? "");
+  const [invoiceId, setInvoiceId] = useState(searchParams.get("invoiceId") ?? "");
+  const [projectId, setProjectId] = useState(searchParams.get("projectId") ?? "");
   const [categoryId, setCategoryId] = useState(searchParams.get("categoryId") ?? "");
   const [expenseDate, setExpenseDate] = useState(today());
   const [paymentDate, setPaymentDate] = useState("");
@@ -67,6 +69,8 @@ export default function ExpenseFormPage() {
     setEmployeeId(row.employeeId ?? "");
     setMerchant(row.merchant ?? "");
     setVendorId(row.vendorId ?? "");
+    setInvoiceId(row.invoiceId ?? "");
+    setProjectId(row.projectId ?? "");
     setCategoryId(row.categoryId ?? "");
     setExpenseDate(row.expenseDate?.slice(0, 10) ?? today());
     setPaymentDate(row.paymentDate?.slice(0, 10) ?? "");
@@ -195,6 +199,8 @@ export default function ExpenseFormPage() {
         const body: ExpenseUpdate = {
           employeeId: employeeId || undefined,
           vendorId: vendorId || null,
+          invoiceId: invoiceId || null,
+          projectId: projectId || null,
           categoryId: categoryId || null,
           expenseDate,
           paymentDate: paymentDate || null,
@@ -213,6 +219,8 @@ export default function ExpenseFormPage() {
       const body: ExpenseWrite = {
         employeeId: employeeId || undefined,
         vendorId: vendorId || undefined,
+        invoiceId: invoiceId || undefined,
+        projectId: projectId || undefined,
         categoryId: categoryId || undefined,
         expenseDate,
         paymentDate: paymentDate || undefined,
@@ -277,6 +285,22 @@ export default function ExpenseFormPage() {
                 </option>
               ))}
             </select>
+          </FormField>
+          <FormField label="Linked Invoice ID (optional)" htmlFor="invoiceId">
+            <Input
+              id="invoiceId"
+              placeholder="Invoice UUID (optional)"
+              value={invoiceId}
+              onChange={(event) => setInvoiceId(event.target.value)}
+            />
+          </FormField>
+          <FormField label="Linked Project ID (optional)" htmlFor="projectId">
+            <Input
+              id="projectId"
+              placeholder="Project UUID (optional)"
+              value={projectId}
+              onChange={(event) => setProjectId(event.target.value)}
+            />
           </FormField>
           <FormField label="Vendor" htmlFor="vendorId">
             <select
