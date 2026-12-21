@@ -4,6 +4,9 @@ import { navItems, type NavItem } from "@/app/router/nav.tsx";
 import { UserAvatar } from "@/components/ui/UserAvatar.tsx";
 import { useSessionUser, useImpersonation, hasPermission } from "@/hooks/useSession.ts";
 import { tokenStore } from "@/lib/token-store.ts";
+import { useQuery } from "@tanstack/react-query";
+import { http } from "@/lib/http.ts";
+import type { ApiSuccess } from "@/types/api.ts";
 import { logout } from "@/services/auth.ts";
 import { CommandPalette } from "./CommandPalette.tsx";
 import { NavIcon } from "./NavIcon.tsx";
@@ -54,7 +57,8 @@ function useMediaQuery(query: string): boolean {
     setMatches(mql.matches);
     const handler = (event: MediaQueryListEvent) => setMatches(event.matches);
     mql.addEventListener("change", handler);
-    return () => mql.removeEventListener("change", handler);
+
+  return () => mql.removeEventListener("change", handler);
   }, [query]);
 
   return matches;
@@ -124,7 +128,8 @@ export function AppLayout() {
       }
     }
     document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
+
+  return () => document.removeEventListener("keydown", onKeyDown);
   }, []);
 
   useEffect(() => {
@@ -137,7 +142,8 @@ export function AppLayout() {
     }
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    return () => {
+
+  return () => {
       document.body.style.overflow = previous;
     };
   }, [calculatorOpen]);
@@ -212,7 +218,8 @@ export function AppLayout() {
 
     document.addEventListener("pointerdown", handlePointerDown);
     document.addEventListener("keydown", handleKeyDown);
-    return () => {
+
+  return () => {
       document.removeEventListener("pointerdown", handlePointerDown);
       document.removeEventListener("keydown", handleKeyDown);
     };
@@ -239,7 +246,8 @@ export function AppLayout() {
   }
 
   function Navigation() {
-    return (
+
+  return (
       <div className="space-y-1">
         {groups.map((group) => {
           const groupItems = visibleItems.filter((item) => item.group === group);
@@ -249,7 +257,8 @@ export function AppLayout() {
           const groupIconPath = groupItems[0]?.path ?? "/";
 
           if (railCollapsed) {
-            return (
+
+  return (
               <button
                 key={group}
                 type="button"
@@ -278,7 +287,7 @@ export function AppLayout() {
             );
           }
 
-          return (
+  return (
             <section key={group}>
               <button
                 type="button"
@@ -360,6 +369,17 @@ export function AppLayout() {
       </div>
     );
   }
+
+  const notifQuery = useQuery({
+    queryKey: ["notifications", "badge"],
+    queryFn: async () => {
+      const res = await http.get<ApiSuccess<Array<{ id: string }>>>("/api/v1/notifications");
+      return res.data.data ?? [];
+    },
+    enabled: Boolean(user?.permissions.includes("notifications:read")),
+    refetchInterval: 30000,
+  });
+  const notifCount = notifQuery.data?.length ?? 0;
 
   return (
     <div className="flex min-h-screen w-full bg-canvas text-slate-900">
@@ -687,13 +707,18 @@ export function AppLayout() {
                   aria-label="Notifications"
                   title="Notifications"
                   className={({ isActive }) =>
-                    `inline-flex h-9 w-9 items-center justify-center rounded-xl border shadow-sm transition ${
+                    `relative inline-flex h-9 w-9 items-center justify-center rounded-xl border shadow-sm transition ${
                       isActive
                         ? "border-brand-200 bg-brand-50 text-brand-700"
                         : "border-slate-200/80 bg-white text-slate-500 hover:border-slate-300 hover:text-slate-900"
                     }`
                   }
                 >
+                  {notifCount > 0 ? (
+                    <span className="absolute -right-1 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-bold text-white shadow-xs">
+                      {notifCount > 99 ? "99+" : notifCount}
+                    </span>
+                  ) : null}
                   <svg
                     viewBox="0 0 24 24"
                     fill="none"

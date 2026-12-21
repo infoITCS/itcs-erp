@@ -6,7 +6,7 @@ import type { ApiSuccess } from "@/types/api.ts";
 
 export interface ErpNotificationItem {
   id: string;
-  category: "RENEWAL" | "FINANCE" | "TASK" | "INVENTORY";
+  category: "RENEWAL" | "FINANCE" | "SALES" | "PURCHASING" | "TASK" | "INVENTORY";
   severity: "CRITICAL" | "WARNING" | "INFO";
   title: string;
   message: string;
@@ -118,7 +118,7 @@ export default function NotificationsPage() {
       </div>
 
       <div className="inline-flex w-fit flex-wrap gap-1 rounded-xl border border-slate-200 bg-slate-100/80 p-1">
-        {(["ALL", "RENEWAL", "FINANCE", "TASK", "INVENTORY"] as const).map((cat) => {
+        {(["ALL", "RENEWAL", "FINANCE", "SALES", "PURCHASING", "TASK", "INVENTORY"] as const).map((cat) => {
           const count = cat === "ALL" ? activeAll.length : activeAll.filter((i) => i.category === cat).length;
           return (
             <button
