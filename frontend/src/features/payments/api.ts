@@ -57,6 +57,12 @@ export interface Payment {
   receivedDate: string;
   method: PaymentMethod;
   amount: string;
+  whtType?: "NONE" | "INCOME_TAX" | "SALES_TAX" | "BOTH";
+  whtIncomeTaxAmount?: string;
+  whtSalesTaxAmount?: string;
+  whtTotalAmount?: string;
+  whtExpenseId?: string | null;
+  whtExpense?: { id: string; expenseNumber: string; total: string; status: string; expenseDate: string } | null;
   currencyCode: string;
   reference: string | null;
   notes: string | null;
@@ -88,6 +94,9 @@ export interface PaymentCreateWrite {
   receivedDate?: string;
   method: PaymentMethod;
   amount: string;
+  whtType?: "NONE" | "INCOME_TAX" | "SALES_TAX" | "BOTH";
+  whtIncomeTaxAmount?: string;
+  whtSalesTaxAmount?: string;
   reference?: string;
   notes?: string;
 }

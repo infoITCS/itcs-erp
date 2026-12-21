@@ -58,18 +58,35 @@ export class PaymentsService {
   async create(organizationId: string, actorId: string, input: CreatePaymentInput, meta: RequestMeta) {
     const invoice = await this.requirePayableInvoice(organizationId, input.invoiceId);
     const amount = new Prisma.Decimal(input.amount);
+    const whtIncome = new Prisma.Decimal(input.whtIncomeTaxAmount ?? "0");
+    const whtSales = new Prisma.Decimal(input.whtSalesTaxAmount ?? "0");
+    const whtTotal = whtIncome.add(whtSales);
+    const totalSettled = amount.add(whtTotal);
     const balance = new Prisma.Decimal(invoice.total).sub(invoice.amountPaid);
-    if (amount.gt(balance)) {
+    if (totalSettled.gt(balance)) {
       throw new ValidationFailedError({
-        amount: [`The amount cannot exceed the outstanding balance of ${balance.toFixed(4)}`],
+        amount: [`Cash + WHT (${totalSettled.toFixed(4)}) cannot exceed the outstanding balance of ${balance.toFixed(4)}`],
       });
     }
+
+    const whtType =
+      whtIncome.gt(0) && whtSales.gt(0)
+        ? "BOTH"
+        : whtIncome.gt(0)
+          ? "INCOME_TAX"
+          : whtSales.gt(0)
+            ? "SALES_TAX"
+            : input.whtType ?? "NONE";
 
     const payment = await this.repository.create(organizationId, actorId, {
       invoiceId: invoice.id,
       receivedDate: input.receivedDate ?? today(),
       method: input.method,
       amount: input.amount,
+      whtType,
+      whtIncomeTaxAmount: whtIncome.toFixed(4),
+      whtSalesTaxAmount: whtSales.toFixed(4),
+      whtTotalAmount: whtTotal.toFixed(4),
       reference: input.reference,
       notes: input.notes,
     });

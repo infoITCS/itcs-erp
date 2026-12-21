@@ -22,7 +22,7 @@ export function createAccountingModule(deps: ModuleDependencies): AppModule {
   return {
     name: "accounting",
     basePath: "/accounting",
-    router: createAccountingRoutes(service, new IdempotencyService(deps.db)),
+    router: createAccountingRoutes(service, new IdempotencyService(deps.db), deps.db),
   };
 }
 

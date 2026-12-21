@@ -6,7 +6,13 @@ import type { RequestMeta } from "../auth/types";
 import { computeDocumentMoney, computeLineMoney, today } from "../../common/sales/totals";
 import type { SalesLineInput } from "../../common/sales/validation";
 import type { InvoicesRepository, InvoiceLineWriteData } from "./repository";
-import { INVOICES_MODULE, INVOICE_STATUSES, INVOICE_STATUS_LABELS, assertInvoiceTransition } from "./types";
+import {
+  INVOICES_MODULE,
+  INVOICE_SALE_CATEGORIES,
+  INVOICE_STATUSES,
+  INVOICE_STATUS_LABELS,
+  assertInvoiceTransition,
+} from "./types";
 import type {
   ChangeInvoiceStatusInput,
   CreateInvoiceInput,
@@ -29,6 +35,7 @@ export class InvoicesService {
         organizationId,
         q: query.q,
         status: query.status,
+        saleCategory: query.saleCategory,
         customerId: query.customerId,
         ownerUserId: query.ownerUserId,
         from: query.from,
@@ -54,6 +61,7 @@ export class InvoicesService {
     return {
       ...options,
       statuses: INVOICE_STATUSES.map((status) => ({ value: status, label: INVOICE_STATUS_LABELS[status] })),
+      saleCategories: INVOICE_SALE_CATEGORIES,
     };
   }
 
@@ -101,6 +109,8 @@ export class InvoicesService {
       exchangeRateToBase: snapshot.exchangeRateToBase,
       baseCurrencyCode: snapshot.baseCurrencyCode,
       paymentTermId: input.paymentTermId,
+      saleCategory: input.saleCategory ?? "DSR",
+      namingMode: input.namingMode ?? "CINV_CATEGORY",
       subtotal: money.subtotal,
       discountTotal: money.discountTotal,
       taxTotal: money.taxTotal,
@@ -190,6 +200,8 @@ export class InvoicesService {
       exchangeRateToBase: snapshot.exchangeRateToBase,
       baseCurrencyCode: snapshot.baseCurrencyCode,
       paymentTermId,
+      saleCategory: input.saleCategory ?? existing.saleCategory,
+      namingMode: input.namingMode ?? existing.namingMode,
       subtotal: money.subtotal,
       discountTotal: money.discountTotal,
       taxTotal: money.taxTotal,

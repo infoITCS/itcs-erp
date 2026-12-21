@@ -3,7 +3,9 @@ import { withIdempotency, type IdempotencyService } from "../../common/idempoten
 import { validate } from "../../common/validation/validate";
 import { authenticate } from "../../middleware/authenticate";
 import { requireAnyPermission, requirePermission } from "../../middleware/authorize";
+import type { PrismaClient } from "@prisma/client";
 import { AccountingController } from "./controller";
+import { attachReconciliationAndCreditCardRoutes } from "./reconciliation-creditcard";
 import type { AccountingService } from "./service";
 import {
   accountListQuerySchema,
@@ -29,6 +31,7 @@ import {
 export function createAccountingRoutes(
   serviceOrController: AccountingService | AccountingController,
   idempotency?: IdempotencyService,
+  db?: PrismaClient,
 ): Router {
   const controller =
     serviceOrController instanceof AccountingController
@@ -44,6 +47,9 @@ export function createAccountingRoutes(
 
   router.get("/dashboard", requirePermission("accounting:read"), controller.dashboard);
   router.get("/form-options", requirePermission("accounting:read"), controller.formOptions);
+  if (db) {
+    attachReconciliationAndCreditCardRoutes(router, db);
+  }
 
   router.get(
     "/accounts",

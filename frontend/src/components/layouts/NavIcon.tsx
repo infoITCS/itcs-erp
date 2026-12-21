@@ -123,6 +123,7 @@ function iconFor(to: string): ReactNode {
         </>
       );
     case "/payments":
+    case "/accounting/credit-cards":
       return (
         <>
           <rect x="2" y="5" width="20" height="14" rx="2" />

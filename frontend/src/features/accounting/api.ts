@@ -109,6 +109,82 @@ export function reconcileBankTransaction(id: string): Promise<BankTransactionVie
   return data(http.post(`/api/v1/accounting/bank-activity/${id}/reconcile`));
 }
 
+export function getBankLinkOptions(): Promise<{
+  invoices: Array<{ id: string; invoiceNumber: string; total: string; amountPaid: string; currencyCode: string; status: string; customer?: { displayName: string } }>;
+  expenses: Array<{ id: string; expenseNumber: string; payee: string; total: string; currencyCode: string; status: string }>;
+  vendorBills: Array<{ id: string; billNumber: string; total: string; amountPaid: string; currencyCode: string; status: string; vendor?: { name: string; displayName: string | null } }>;
+  users: Array<{ id: string; firstName: string; lastName: string; email: string }>;
+}> {
+  return data(http.get("/api/v1/accounting/bank-activity/link-options"));
+}
+
+export function importBankStatement(body: {
+  bankAccountId: string;
+  format: "MBL" | "AL_BARAKA" | "HBL" | "FAYSAL" | "GENERIC_CSV";
+  assignedUserId?: string;
+  csvContent: string;
+}): Promise<{ importedCount: number; items: Array<{ id: string; taskId: string; taskNumber: string }> }> {
+  return data(http.post("/api/v1/accounting/bank-activity/import", body));
+}
+
+export function linkBankTransaction(
+  id: string,
+  body: { entityType: "INVOICE" | "EXPENSE" | "VENDOR_BILL"; entityId: string },
+): Promise<BankTransactionView> {
+  return data(http.post(`/api/v1/accounting/bank-activity/${id}/link`, body));
+}
+
+export function listCreditCards(): Promise<{
+  items: Array<import("./types.ts").CreditCardAccountView>;
+}> {
+  return data(http.get("/api/v1/accounting/credit-cards"));
+}
+
+export function createCreditCard(body: {
+  name: string;
+  issuerBank: string;
+  cardLast4: string;
+  glAccountId?: string;
+  currencyCode?: string;
+  creditLimit?: string;
+}): Promise<import("./types.ts").CreditCardAccountView> {
+  return data(http.post("/api/v1/accounting/credit-cards", body));
+}
+
+export function listCreditCardTransactions(params?: {
+  cardAccountId?: string;
+  status?: string;
+}): Promise<{ items: Array<import("./types.ts").CreditCardTransactionView> }> {
+  return data(http.get("/api/v1/accounting/credit-cards/transactions", { params }));
+}
+
+export function createCreditCardTransaction(body: {
+  cardAccountId: string;
+  transactionDate?: string;
+  merchant: string;
+  description?: string;
+  reference?: string;
+  direction?: "CHARGE" | "SETTLEMENT" | "REFUND";
+  amount: string;
+  linkedEntityType?: "VENDOR_BILL" | "INVOICE" | "EXPENSE";
+  linkedEntityId?: string;
+}): Promise<import("./types.ts").CreditCardTransactionView> {
+  return data(http.post("/api/v1/accounting/credit-cards/transactions", body));
+}
+
+export function linkCreditCardTransaction(
+  id: string,
+  body: { entityType: "VENDOR_BILL" | "INVOICE" | "EXPENSE"; entityId: string },
+): Promise<import("./types.ts").CreditCardTransactionView> {
+  return data(http.post(`/api/v1/accounting/credit-cards/transactions/${id}/link`, body));
+}
+
+export function postCreditCardTransaction(
+  id: string,
+): Promise<import("./types.ts").CreditCardTransactionView> {
+  return data(http.post(`/api/v1/accounting/credit-cards/transactions/${id}/post`));
+}
+
 // Accounting Transactions (Journals)
 export function listJournals(params: AccountingQueryParams): Promise<Page<JournalView>> {
   return data(http.get<ApiSuccess<Page<JournalView>>>("/api/v1/accounting/journals", { params }));

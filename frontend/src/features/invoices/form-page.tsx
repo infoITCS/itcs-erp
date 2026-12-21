@@ -6,11 +6,14 @@ import { Button } from "@/components/ui/Button.tsx";
 import { Input } from "@/components/ui/Input.tsx";
 import { getApiErrorMessage } from "@/utils/api-error.ts";
 import {
+  INVOICE_SALE_CATEGORIES,
   createInvoice,
   getInvoice,
   getInvoiceFormOptions,
   updateInvoice,
   type InvoiceCreateWrite,
+  type InvoiceNamingMode,
+  type InvoiceSaleCategoryCode,
 } from "./api.ts";
 import {
   LinesEditor,
@@ -48,6 +51,8 @@ export default function InvoiceFormPage() {
   const [customerReference, setCustomerReference] = useState("");
   const [currencyCode, setCurrencyCode] = useState("PKR");
   const [paymentTermId, setPaymentTermId] = useState("");
+  const [saleCategory, setSaleCategory] = useState<InvoiceSaleCategoryCode>("DSR");
+  const [namingMode, setNamingMode] = useState<InvoiceNamingMode>("CINV_CATEGORY");
   const [notes, setNotes] = useState("");
   const [terms, setTerms] = useState("");
   const [lines, setLines] = useState<DocumentLineInput[]>([emptyLine()]);
@@ -67,6 +72,8 @@ export default function InvoiceFormPage() {
     setCustomerReference(invoice.customerReference ?? "");
     setCurrencyCode(invoice.currencyCode);
     setPaymentTermId(invoice.paymentTermId ?? "");
+    if (invoice.saleCategory) setSaleCategory(invoice.saleCategory);
+    if (invoice.namingMode) setNamingMode(invoice.namingMode);
     setNotes(invoice.notes ?? "");
     setTerms(invoice.terms ?? "");
     setLines(
@@ -170,6 +177,8 @@ export default function InvoiceFormPage() {
       customerReference: customerReference || undefined,
       currencyCode: currencyCode || undefined,
       paymentTermId: paymentTermId || undefined,
+      saleCategory,
+      namingMode,
       notes: notes || undefined,
       terms: terms || undefined,
       lines: lines.map((line) => ({
@@ -331,6 +340,35 @@ export default function InvoiceFormPage() {
                   {term.name} ({term.dueDays} days)
                 </option>
               ))}
+            </select>
+          </FormField>
+          <FormField label="Sale Type / Category" htmlFor="saleCategory">
+            <select
+              id="saleCategory"
+              className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-sm"
+              value={saleCategory}
+              onChange={(event) => setSaleCategory(event.target.value as InvoiceSaleCategoryCode)}
+            >
+              {INVOICE_SALE_CATEGORIES.map((cat) => (
+                <option key={cat.code} value={cat.code}>
+                  {cat.code} · {cat.name}
+                </option>
+              ))}
+            </select>
+            <p className="mt-1 text-[11px] text-slate-500">
+              {INVOICE_SALE_CATEGORIES.find((c) => c.code === saleCategory)?.description}
+            </p>
+          </FormField>
+          <FormField label="Invoice Numbering Format" htmlFor="namingMode">
+            <select
+              id="namingMode"
+              className="h-9 w-full rounded-md border border-slate-300 bg-white px-3 text-sm"
+              value={namingMode}
+              disabled={isEdit}
+              onChange={(event) => setNamingMode(event.target.value as InvoiceNamingMode)}
+            >
+              <option value="CINV_CATEGORY">Category Format (CINV-{saleCategory}-001)</option>
+              <option value="STANDARD">Standard Sequence (INV-YYYY-00001)</option>
             </select>
           </FormField>
           <FormField label="Customer reference" htmlFor="customerReference">

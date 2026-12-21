@@ -1,13 +1,18 @@
 import { z } from "zod";
 import { listQuerySchema } from "../../common/pagination/list-query";
-import { documentIdParamSchema, optionalText, positiveMoneySchema } from "../../common/sales/validation";
+import { documentIdParamSchema, moneyAmountSchema, optionalText, positiveMoneySchema } from "../../common/sales/validation";
 import { PAYMENT_METHODS } from "./types";
+
+export const WHT_TYPES = ["NONE", "INCOME_TAX", "SALES_TAX", "BOTH"] as const;
 
 export const createPaymentSchema = z.strictObject({
   invoiceId: z.uuid(),
   receivedDate: z.iso.date().optional(),
   method: z.enum(PAYMENT_METHODS),
   amount: positiveMoneySchema,
+  whtType: z.enum(WHT_TYPES).default("NONE"),
+  whtIncomeTaxAmount: moneyAmountSchema.optional(),
+  whtSalesTaxAmount: moneyAmountSchema.optional(),
   reference: optionalText(120),
   notes: optionalText(4000),
 });

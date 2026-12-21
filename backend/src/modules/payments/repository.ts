@@ -15,6 +15,11 @@ const paymentListSelect = {
   receivedDate: true,
   method: true,
   amount: true,
+  whtType: true,
+  whtIncomeTaxAmount: true,
+  whtSalesTaxAmount: true,
+  whtTotalAmount: true,
+  whtExpenseId: true,
   currencyCode: true,
   reference: true,
   notes: true,
@@ -41,6 +46,7 @@ const paymentListSelect = {
   currency: { select: { code: true, symbol: true } },
   createdBy: { select: { id: true, firstName: true, lastName: true, email: true } },
   updatedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
+  whtExpense: { select: { id: true, expenseNumber: true, total: true, status: true, expenseDate: true } },
 } satisfies Prisma.PaymentSelect;
 
 const paymentDetailSelect = {
@@ -52,6 +58,10 @@ export interface PaymentWriteData {
   receivedDate: string;
   method: PaymentMethodValue;
   amount: string;
+  whtType?: "NONE" | "INCOME_TAX" | "SALES_TAX" | "BOTH";
+  whtIncomeTaxAmount?: string;
+  whtSalesTaxAmount?: string;
+  whtTotalAmount?: string;
   reference?: string | null;
   notes?: string | null;
 }
@@ -134,22 +144,112 @@ export class PaymentsRepository extends BaseRepository {
     const id = await this.transaction(async (tx) => {
       const invoice = await tx.invoice.findFirst({
         where: { id: input.invoiceId, organizationId, deletedAt: null },
-        select: { id: true, customerId: true, currencyCode: true },
+        select: { id: true, invoiceNumber: true, customerId: true, currencyCode: true, customer: { select: { displayName: true } } },
       });
       if (!invoice || invoice.customerId === null) {
         return null;
       }
 
       const paymentNumber = await allocateDocumentNumberIn(tx, organizationId, "PAYMENT");
+      const whtIncome = new Prisma.Decimal(input.whtIncomeTaxAmount ?? "0");
+      const whtSales = new Prisma.Decimal(input.whtSalesTaxAmount ?? "0");
+      const whtTotal = new Prisma.Decimal(input.whtTotalAmount ?? "0");
+      const recDate = dateOnly(input.receivedDate);
+
+      let whtExpenseId: string | null = null;
+      if (whtTotal.gt(0)) {
+        const expenseNumber = await allocateDocumentNumberIn(tx, organizationId, "EXPENSE");
+        const whtLines: Array<{
+          organizationId: string;
+          itemName: string;
+          description: string;
+          expenseAccount: string;
+          quantity: string;
+          unitPrice: string;
+          discountPercent: string;
+          taxRate: string;
+          lineSubtotal: string;
+          lineDiscount: string;
+          lineTax: string;
+          lineTotal: string;
+          sortOrder: number;
+        }> = [];
+        if (whtIncome.gt(0)) {
+          whtLines.push({
+            organizationId,
+            itemName: "WHT Deduction — Income Tax",
+            description: `Income Tax withheld by ${invoice.customer.displayName} on ${invoice.invoiceNumber}`,
+            expenseAccount: "60000",
+            quantity: "1.0000",
+            unitPrice: whtIncome.toFixed(4),
+            discountPercent: "0.0000",
+            taxRate: "0.0000",
+            lineSubtotal: whtIncome.toFixed(4),
+            lineDiscount: "0.0000",
+            lineTax: "0.0000",
+            lineTotal: whtIncome.toFixed(4),
+            sortOrder: whtLines.length,
+          });
+        }
+        if (whtSales.gt(0)) {
+          whtLines.push({
+            organizationId,
+            itemName: "WHT Deduction — Sales Tax (ST)",
+            description: `Sales Tax withheld by ${invoice.customer.displayName} on ${invoice.invoiceNumber}`,
+            expenseAccount: "60000",
+            quantity: "1.0000",
+            unitPrice: whtSales.toFixed(4),
+            discountPercent: "0.0000",
+            taxRate: "0.0000",
+            lineSubtotal: whtSales.toFixed(4),
+            lineDiscount: "0.0000",
+            lineTax: "0.0000",
+            lineTotal: whtSales.toFixed(4),
+            sortOrder: whtLines.length,
+          });
+        }
+
+        const exp = await tx.expense.create({
+          data: {
+            organizationId,
+            expenseNumber,
+            invoiceId: invoice.id,
+            ownerUserId: actorId,
+            status: "APPROVED",
+            paymentStatus: "PAID",
+            expenseDate: recDate,
+            paidDate: recDate,
+            payee: `WHT Deduction (${invoice.customer.displayName})`,
+            vendorReference: invoice.invoiceNumber,
+            currencyCode: invoice.currencyCode,
+            subtotal: whtTotal.toFixed(4),
+            total: whtTotal.toFixed(4),
+            totalBase: whtTotal.toFixed(4),
+            notes: `Auto-created WHT expense (${input.whtType ?? "BOTH"}) from Payment ${paymentNumber} for Invoice ${invoice.invoiceNumber}`,
+            approvedAt: new Date(),
+            createdById: actorId,
+            updatedById: actorId,
+            lines: { create: whtLines },
+          },
+          select: { id: true },
+        });
+        whtExpenseId = exp.id;
+      }
+
       const created = await tx.payment.create({
         data: {
           organizationId,
           paymentNumber,
           invoiceId: invoice.id,
           customerId: invoice.customerId,
-          receivedDate: dateOnly(input.receivedDate),
+          receivedDate: recDate,
           method: input.method,
           amount: input.amount,
+          whtType: input.whtType ?? "NONE",
+          whtIncomeTaxAmount: whtIncome.toFixed(4),
+          whtSalesTaxAmount: whtSales.toFixed(4),
+          whtTotalAmount: whtTotal.toFixed(4),
+          whtExpenseId,
           currencyCode: invoice.currencyCode,
           reference: input.reference ?? null,
           notes: input.notes ?? null,
@@ -159,7 +259,7 @@ export class PaymentsRepository extends BaseRepository {
         select: { id: true },
       });
 
-      await this.recalculateInvoice(tx, organizationId, invoice.id, new Prisma.Decimal(input.amount));
+      await this.recalculateInvoice(tx, organizationId, invoice.id, new Prisma.Decimal(input.amount).add(whtTotal));
       return created.id;
     });
 

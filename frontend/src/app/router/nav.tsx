@@ -313,6 +313,13 @@ export const navItems: NavItem[] = [
     page: lazy(() => import("@/features/accounting/receipts-page.tsx")),
   },
   {
+    path: "/accounting/credit-cards",
+    label: "Credit Cards",
+    group: "Finance",
+    permission: "accounting:read",
+    page: lazy(() => import("@/features/accounting/credit-cards-page.tsx")),
+  },
+  {
     path: "/projects",
     label: "Projects",
     group: "Delivery",

@@ -8,7 +8,7 @@ import {
   optionalText,
   salesLineInputSchema,
 } from "../../common/sales/validation";
-import { INVOICE_MANUAL_STATUSES, INVOICE_STATUSES } from "./types";
+import { INVOICE_MANUAL_STATUSES, INVOICE_NAMING_MODES, INVOICE_SALE_CATEGORY_CODES, INVOICE_STATUSES } from "./types";
 
 const lines = z.array(salesLineInputSchema).min(1).max(200);
 
@@ -24,6 +24,8 @@ export const createInvoiceSchema = z
     customerReference: optionalText(120),
     currencyCode: currencyCodeSchema.optional(),
     paymentTermId: z.uuid().optional(),
+    saleCategory: z.enum(INVOICE_SALE_CATEGORY_CODES).optional(),
+    namingMode: z.enum(INVOICE_NAMING_MODES).optional(),
     notes: optionalText(4000),
     terms: optionalText(4000),
     lines,
@@ -44,6 +46,8 @@ export const updateInvoiceSchema = z
     customerReference: optionalText(120).nullable(),
     currencyCode: currencyCodeSchema.optional(),
     paymentTermId: z.uuid().nullable().optional(),
+    saleCategory: z.enum(INVOICE_SALE_CATEGORY_CODES).optional(),
+    namingMode: z.enum(INVOICE_NAMING_MODES).optional(),
     notes: optionalText(4000).nullable(),
     terms: optionalText(4000).nullable(),
     lines: lines.optional(),
@@ -57,6 +61,7 @@ export const changeInvoiceStatusSchema = z.strictObject({
 
 export const invoiceListQuerySchema = listQuerySchema.extend({
   status: z.enum(INVOICE_STATUSES).optional(),
+  saleCategory: z.enum(INVOICE_SALE_CATEGORY_CODES).optional(),
   customerId: z.uuid().optional(),
   ownerUserId: z.uuid().optional(),
   includeDeleted: includeDeletedSchema,

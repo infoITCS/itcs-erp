@@ -31,6 +31,9 @@ export default function PaymentFormPage() {
   const [receivedDate, setReceivedDate] = useState(today());
   const [method, setMethod] = useState<PaymentMethod>("BANK_TRANSFER");
   const [amount, setAmount] = useState("");
+  const [whtType, setWhtType] = useState<"NONE" | "INCOME_TAX" | "SALES_TAX" | "BOTH">("NONE");
+  const [whtIncomeTaxAmount, setWhtIncomeTaxAmount] = useState("");
+  const [whtSalesTaxAmount, setWhtSalesTaxAmount] = useState("");
   const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -120,6 +123,9 @@ export default function PaymentFormPage() {
         receivedDate: receivedDate || undefined,
         method,
         amount,
+        whtType,
+        whtIncomeTaxAmount: whtIncomeTaxAmount || undefined,
+        whtSalesTaxAmount: whtSalesTaxAmount || undefined,
         reference: reference || undefined,
         notes: notes || undefined,
       });
@@ -225,6 +231,63 @@ export default function PaymentFormPage() {
             />
           </FormField>
         </fieldset>
+
+        {!isEdit ? (
+          <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-sm font-semibold text-slate-900">Withholding Tax (WHT) Deduction</p>
+                <p className="text-xs text-slate-500">
+                  If the customer deducted Income Tax or Sales Tax (ST), an Expense is automatically created and linked to this invoice.
+                </p>
+              </div>
+              <select
+                aria-label="WHT deduction type"
+                className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm"
+                value={whtType}
+                onChange={(e) => {
+                  const next = e.target.value as "NONE" | "INCOME_TAX" | "SALES_TAX" | "BOTH";
+                  setWhtType(next);
+                  if (next === "NONE") {
+                    setWhtIncomeTaxAmount("");
+                    setWhtSalesTaxAmount("");
+                  }
+                }}
+              >
+                <option value="NONE">No WHT Deduction</option>
+                <option value="INCOME_TAX">Income Tax Withheld</option>
+                <option value="SALES_TAX">Sales Tax (ST) Withheld</option>
+                <option value="BOTH">Both Income Tax &amp; Sales Tax</option>
+              </select>
+            </div>
+            {whtType !== "NONE" ? (
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                {whtType === "INCOME_TAX" || whtType === "BOTH" ? (
+                  <FormField label="Income Tax WHT Amount" htmlFor="whtIncomeTaxAmount">
+                    <Input
+                      id="whtIncomeTaxAmount"
+                      inputMode="decimal"
+                      placeholder="0.0000"
+                      value={whtIncomeTaxAmount}
+                      onChange={(e) => setWhtIncomeTaxAmount(e.target.value)}
+                    />
+                  </FormField>
+                ) : null}
+                {whtType === "SALES_TAX" || whtType === "BOTH" ? (
+                  <FormField label="Sales Tax (ST) WHT Amount" htmlFor="whtSalesTaxAmount">
+                    <Input
+                      id="whtSalesTaxAmount"
+                      inputMode="decimal"
+                      placeholder="0.0000"
+                      value={whtSalesTaxAmount}
+                      onChange={(e) => setWhtSalesTaxAmount(e.target.value)}
+                    />
+                  </FormField>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
 
         {selectedInvoice ? (
           <div className="grid gap-3 rounded-md border border-brand-100 bg-brand-50/60 p-3 text-sm sm:grid-cols-4">

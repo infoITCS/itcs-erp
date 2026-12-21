@@ -126,7 +126,47 @@ export interface BankTransactionView {
   status: BankTransactionStatusValue;
   sourceType: string;
   sourceId: string;
+  bankFormat?: string | null;
+  linkedEntityType?: "INVOICE" | "EXPENSE" | "VENDOR_BILL" | null;
+  linkedEntityId?: string | null;
+  linkedEntityLabel?: string | null;
+  taskId?: string | null;
+  reconciledAt?: string | null;
   createdAt: string;
+}
+
+export type BankStatementFormat = "MBL" | "AL_BARAKA" | "HBL" | "FAYSAL" | "GENERIC_CSV";
+
+export interface CreditCardAccountView {
+  id: string;
+  name: string;
+  issuerBank: string;
+  cardLast4: string;
+  currencyCode: string;
+  creditLimit: string;
+  currentBalance: string;
+  isActive: boolean;
+  glAccount?: { id: string; code: string; name: string };
+  transactionCount: number;
+}
+
+export interface CreditCardTransactionView {
+  id: string;
+  cardAccountId: string;
+  transactionDate: string;
+  merchant: string;
+  description: string | null;
+  reference: string | null;
+  direction: "CHARGE" | "SETTLEMENT" | "REFUND";
+  amount: string;
+  currencyCode: string;
+  linkedEntityType: "VENDOR_BILL" | "INVOICE" | "EXPENSE" | null;
+  linkedEntityId: string | null;
+  linkedEntityLabel: string | null;
+  status: "UNLINKED" | "LINKED" | "POSTED";
+  postedAt: string | null;
+  cardAccount?: { id: string; name: string; issuerBank: string; cardLast4: string };
+  journalEntry?: { id: string; entryNumber: string } | null;
 }
 
 export interface DepositView {

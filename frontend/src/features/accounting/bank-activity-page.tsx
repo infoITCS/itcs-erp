@@ -12,6 +12,9 @@ import {
   createBankAccount,
   deleteBankAccount,
   getAccountingFormOptions,
+  getBankLinkOptions,
+  importBankStatement,
+  linkBankTransaction,
   listBankAccounts,
   listBankTransactions,
   reconcileBankTransaction,
@@ -32,6 +35,7 @@ import {
   BANK_TRANSACTION_STATUSES,
   SOURCE_TYPE_LABELS,
   type BankAccountView,
+  type BankStatementFormat,
   type BankTransactionDirectionValue,
   type BankTransactionStatusValue,
   type BankTransactionView,
@@ -62,6 +66,19 @@ export default function BankActivityPage() {
   const [bankError, setBankError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
+  // Statement import & link state
+  const [importOpen, setImportOpen] = useState(false);
+  const [importBankId, setImportBankId] = useState("");
+  const [importFormat, setImportFormat] = useState<BankStatementFormat>("MBL");
+  const [importAssigneeId, setImportAssigneeId] = useState("");
+  const [importCsv, setImportCsv] = useState(
+    "Date,Description,Reference,Debit,Credit\n2026-12-21,Customer Remittance,FT-1001,0,150000\n2026-12-21,Cloud Hosting Fee,CHQ-402,25000,0",
+  );
+  const [importMessage, setImportMessage] = useState<string | null>(null);
+  const [linkingTxn, setLinkingTxn] = useState<BankTransactionView | null>(null);
+  const [linkEntityType, setLinkEntityType] = useState<"INVOICE" | "EXPENSE" | "VENDOR_BILL">("INVOICE");
+  const [linkEntityId, setLinkEntityId] = useState("");
+
   // Bank form state
   const [glAccountId, setGlAccountId] = useState("");
   const [bankDisplayName, setBankDisplayName] = useState("");
@@ -77,6 +94,40 @@ export default function BankActivityPage() {
   const formOptions = useQuery({
     queryKey: accountingKeys.formOptions(),
     queryFn: getAccountingFormOptions,
+  });
+
+  const linkOptions = useQuery({
+    queryKey: ["accounting", "bank-activity", "link-options"],
+    queryFn: getBankLinkOptions,
+    enabled: importOpen || Boolean(linkingTxn),
+  });
+
+  const importMutation = useMutation({
+    mutationFn: () =>
+      importBankStatement({
+        bankAccountId: importBankId || bankRows[0]?.id || "",
+        format: importFormat,
+        assignedUserId: importAssigneeId || undefined,
+        csvContent: importCsv,
+      }),
+    onSuccess: async (res) => {
+      setImportOpen(false);
+      setImportMessage(`Imported ${res.importedCount} transactions and created ${res.importedCount} reconciliation tasks.`);
+      await queryClient.invalidateQueries({ queryKey: ["accounting"] });
+    },
+  });
+
+  const linkMutation = useMutation({
+    mutationFn: () =>
+      linkBankTransaction(linkingTxn!.id, {
+        entityType: linkEntityType,
+        entityId: linkEntityId,
+      }),
+    onSuccess: async () => {
+      setLinkingTxn(null);
+      setLinkEntityId("");
+      await queryClient.invalidateQueries({ queryKey: ["accounting"] });
+    },
   });
 
   const bankAccounts = useQuery({
@@ -327,19 +378,27 @@ export default function BankActivityPage() {
     },
     {
       id: "journal",
-      header: "Journal",
-      cell: (row) =>
-        row.journalEntryId ? (
-          <button
-            type="button"
-            onClick={() => setSelectedJournalId(row.journalEntryId)}
-            className="font-mono text-xs font-semibold text-brand-800 hover:underline"
-          >
-            {row.journalNumber ?? "View"}
-          </button>
-        ) : (
-          <span className="text-xs text-slate-400">—</span>
-        ),
+      header: "Linked / Journal",
+      cell: (row) => (
+        <div className="space-y-0.5 text-xs">
+          {row.linkedEntityLabel ? (
+            <span className="inline-block rounded bg-indigo-50 px-1.5 py-0.5 font-mono text-[11px] font-medium text-indigo-800">
+              {row.linkedEntityType}: {row.linkedEntityLabel}
+            </span>
+          ) : null}
+          {row.journalEntryId ? (
+            <button
+              type="button"
+              onClick={() => setSelectedJournalId(row.journalEntryId)}
+              className="block font-mono text-xs font-semibold text-brand-800 hover:underline"
+            >
+              {row.journalNumber ?? "View JV"}
+            </button>
+          ) : !row.linkedEntityLabel ? (
+            <span className="text-xs text-slate-400">—</span>
+          ) : null}
+        </div>
+      ),
     },
     {
       id: "status",
@@ -350,22 +409,36 @@ export default function BankActivityPage() {
       id: "actions",
       header: "Actions",
       align: "right",
-      cell: (row) =>
-        row.status === "PENDING" && canReconcile ? (
-          <Button
-            variant="secondary"
-            className="h-7 px-2.5 text-xs"
-            disabled={reconcilingId === row.id}
-            onClick={() => {
-              setReconcilingId(row.id);
-              reconcileMutation.mutate(row.id);
-            }}
-          >
-            {reconcilingId === row.id ? "Reconciling…" : "Reconcile"}
-          </Button>
-        ) : (
-          <span className="text-xs text-slate-400">Cleared</span>
-        ),
+      cell: (row) => (
+        <div className="flex justify-end gap-1.5">
+          {canReconcile ? (
+            <Button
+              variant="secondary"
+              className="h-7 px-2 text-xs"
+              onClick={() => {
+                setLinkingTxn(row);
+                setLinkEntityType(row.linkedEntityType ?? "INVOICE");
+                setLinkEntityId(row.linkedEntityId ?? "");
+              }}
+            >
+              {row.linkedEntityLabel ? "Relink" : "Link"}
+            </Button>
+          ) : null}
+          {row.status === "PENDING" && canReconcile ? (
+            <Button
+              variant="secondary"
+              className="h-7 px-2.5 text-xs"
+              disabled={reconcilingId === row.id}
+              onClick={() => {
+                setReconcilingId(row.id);
+                reconcileMutation.mutate(row.id);
+              }}
+            >
+              {reconcilingId === row.id ? "Reconciling…" : "Reconcile"}
+            </Button>
+          ) : null}
+        </div>
+      ),
     },
   ];
 
@@ -375,12 +448,29 @@ export default function BankActivityPage() {
       description="Manage connected bank accounts, monitor real-time cash movements, and reconcile pending bank feed entries."
       actions={
         canCreate ? (
-          <Button onClick={openCreateBank} className="h-9 bg-slate-900 text-xs hover:bg-slate-800">
-            + Add Bank Account
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setImportBankId(bankAccountId || bankRows[0]?.id || "");
+                setImportOpen(true);
+              }}
+              className="h-9 text-xs"
+            >
+              Import Bank Statement
+            </Button>
+            <Button onClick={openCreateBank} className="h-9 bg-slate-900 text-xs hover:bg-slate-800">
+              + Add Bank Account
+            </Button>
+          </div>
         ) : null
       }
     >
+      {importMessage ? (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-medium text-emerald-900">
+          {importMessage}
+        </div>
+      ) : null}
       {actionError ? (
         <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
           {actionError}
@@ -757,6 +847,186 @@ export default function BankActivityPage() {
       </ModalShell>
 
       <JournalViewerModal journalId={selectedJournalId} onClose={() => setSelectedJournalId(null)} />
+
+      <ModalShell
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        title="Import Bank Statement (MBL / Al Baraka / HBL / Faysal)"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setImportOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={importMutation.isPending || !importCsv.trim()}
+              onClick={() => importMutation.mutate()}
+            >
+              {importMutation.isPending ? "Importing…" : "Import & Generate Tasks"}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3 text-xs">
+          {importMutation.isError ? (
+            <p className="rounded bg-red-50 px-3 py-2 text-red-700">{getApiErrorMessage(importMutation.error)}</p>
+          ) : null}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div>
+              <label className="mb-1 block font-semibold text-slate-700" htmlFor="imp-bank">
+                Bank Account
+              </label>
+              <select
+                id="imp-bank"
+                className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-sm"
+                value={importBankId}
+                onChange={(e) => setImportBankId(e.target.value)}
+              >
+                {bankRows.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name} ({b.bankName})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block font-semibold text-slate-700" htmlFor="imp-format">
+                Bank Statement Format
+              </label>
+              <select
+                id="imp-format"
+                className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-sm"
+                value={importFormat}
+                onChange={(e) => setImportFormat(e.target.value as BankStatementFormat)}
+              >
+                <option value="MBL">Meezan Bank (MBL)</option>
+                <option value="AL_BARAKA">Al Baraka Bank</option>
+                <option value="HBL">Habib Bank (HBL)</option>
+                <option value="FAYSAL">Faysal Bank</option>
+                <option value="GENERIC_CSV">Generic CSV Statement</option>
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block font-semibold text-slate-700" htmlFor="imp-user">
+                Assign Reconciliation Tasks To
+              </label>
+              <select
+                id="imp-user"
+                className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-sm"
+                value={importAssigneeId}
+                onChange={(e) => setImportAssigneeId(e.target.value)}
+              >
+                <option value="">Me (Current User)</option>
+                {(linkOptions.data?.users ?? []).map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.firstName} {u.lastName}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div>
+            <label className="mb-1 block font-semibold text-slate-700" htmlFor="imp-file">
+              Upload CSV File (optional)
+            </label>
+            <input
+              id="imp-file"
+              type="file"
+              accept=".csv,.txt"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                void file.text().then((text) => setImportCsv(text));
+              }}
+              className="block w-full text-xs text-slate-600"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block font-semibold text-slate-700" htmlFor="imp-csv">
+              Statement CSV Preview / Paste
+            </label>
+            <textarea
+              id="imp-csv"
+              rows={6}
+              value={importCsv}
+              onChange={(e) => setImportCsv(e.target.value)}
+              className="w-full rounded-lg border border-slate-200 p-2.5 font-mono text-xs"
+            />
+          </div>
+        </div>
+      </ModalShell>
+
+      <ModalShell
+        open={Boolean(linkingTxn)}
+        onClose={() => setLinkingTxn(null)}
+        title="Link Bank Transaction to Invoice / Expense / Bill"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setLinkingTxn(null)}>
+              Cancel
+            </Button>
+            <Button
+              disabled={linkMutation.isPending || !linkEntityId}
+              onClick={() => linkMutation.mutate()}
+            >
+              {linkMutation.isPending ? "Linking…" : "Link & Reconcile"}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3 text-xs">
+          {linkMutation.isError ? (
+            <p className="rounded bg-red-50 px-3 py-2 text-red-700">{getApiErrorMessage(linkMutation.error)}</p>
+          ) : null}
+          <div>
+            <label className="mb-1 block font-semibold text-slate-700" htmlFor="bt-link-type">
+              Document Type
+            </label>
+            <select
+              id="bt-link-type"
+              className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-sm"
+              value={linkEntityType}
+              onChange={(e) => {
+                setLinkEntityType(e.target.value as "INVOICE" | "EXPENSE" | "VENDOR_BILL");
+                setLinkEntityId("");
+              }}
+            >
+              <option value="INVOICE">Customer Invoice</option>
+              <option value="EXPENSE">Expense</option>
+              <option value="VENDOR_BILL">Vendor Bill</option>
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block font-semibold text-slate-700" htmlFor="bt-link-id">
+              Select Record
+            </label>
+            <select
+              id="bt-link-id"
+              className="h-9 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-sm"
+              value={linkEntityId}
+              onChange={(e) => setLinkEntityId(e.target.value)}
+            >
+              <option value="">Choose record…</option>
+              {linkEntityType === "INVOICE"
+                ? (linkOptions.data?.invoices ?? []).map((i) => (
+                    <option key={i.id} value={i.id}>
+                      {i.invoiceNumber} · {i.customer?.displayName ?? ""} ({i.currencyCode} {i.total})
+                    </option>
+                  ))
+                : linkEntityType === "EXPENSE"
+                  ? (linkOptions.data?.expenses ?? []).map((ex) => (
+                      <option key={ex.id} value={ex.id}>
+                        {ex.expenseNumber} · {ex.payee} ({ex.currencyCode} {ex.total})
+                      </option>
+                    ))
+                  : (linkOptions.data?.vendorBills ?? []).map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.billNumber} · {b.vendor?.displayName ?? b.vendor?.name ?? ""} ({b.currencyCode} {b.total})
+                      </option>
+                    ))}
+            </select>
+          </div>
+        </div>
+      </ModalShell>
     </AccountingShell>
   );
 }

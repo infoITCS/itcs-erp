@@ -3,6 +3,7 @@ import { BaseRepository } from "../../common/database/base-repository";
 import { allocateDocumentNumberIn } from "../../common/numbering/allocate";
 import { cursorFilter, decodeCursor, toCursorPage } from "../../common/pagination/cursor";
 import { currentSalesPriceWhere } from "../products/repository";
+import type { InvoiceSaleCategoryCode } from "./types";
 import { buildInvoiceListWhere, type InvoiceListFilter } from "./list-filter";
 
 const lineSelect = {
@@ -36,6 +37,8 @@ const invoiceListSelect = {
   opportunityId: true,
   ownerUserId: true,
   status: true,
+  saleCategory: true,
+  namingMode: true,
   issueDate: true,
   dueDate: true,
   customerReference: true,
@@ -73,6 +76,10 @@ const invoiceListSelect = {
 const invoiceDetailSelect = {
   ...invoiceListSelect,
   lines: { orderBy: { sortOrder: "asc" }, select: lineSelect },
+  whtExpenses: {
+    where: { deletedAt: null },
+    select: { id: true, expenseNumber: true, total: true, status: true, expenseDate: true, notes: true },
+  },
 } satisfies Prisma.InvoiceSelect;
 
 export type InvoiceLineWriteData = Omit<Prisma.InvoiceLineUncheckedCreateWithoutInvoiceInput, "organizationId">;
@@ -89,6 +96,8 @@ export interface InvoiceWriteData {
   currencyCode: string;
   exchangeRateToBase?: string | null;
   baseCurrencyCode?: string | null;
+  saleCategory?: InvoiceSaleCategoryCode;
+  namingMode?: string;
   cogsTotal?: string | null;
   paymentTermId?: string | null;
   subtotal: string;
@@ -317,11 +326,32 @@ export class InvoicesRepository extends BaseRepository {
 
   async create(organizationId: string, actorId: string, input: InvoiceWriteData) {
     const id = await this.transaction(async (tx) => {
-      const invoiceNumber = await allocateDocumentNumberIn(tx, organizationId, "INVOICE");
+      const category = input.saleCategory ?? "DSR";
+      const namingMode = input.namingMode ?? "CINV_CATEGORY";
+      let invoiceNumber: string;
+      if (namingMode === "CINV_CATEGORY") {
+        const prefix = `CINV-${category}-`;
+        const latest = await tx.invoice.findMany({
+          where: { organizationId, invoiceNumber: { startsWith: prefix } },
+          select: { invoiceNumber: true },
+          orderBy: { invoiceNumber: "desc" },
+          take: 50,
+        });
+        let maxSeq = 0;
+        for (const row of latest) {
+          const tail = Number.parseInt(row.invoiceNumber.slice(prefix.length), 10);
+          if (Number.isFinite(tail) && tail > maxSeq) maxSeq = tail;
+        }
+        invoiceNumber = `${prefix}${String(maxSeq + 1).padStart(3, "0")}`;
+      } else {
+        invoiceNumber = await allocateDocumentNumberIn(tx, organizationId, "INVOICE");
+      }
       const created = await tx.invoice.create({
         data: {
           organizationId,
           invoiceNumber,
+          saleCategory: category,
+          namingMode,
           sourceSalesOrderId: input.sourceSalesOrderId ?? null,
           customerId: input.customerId,
           contactId: input.contactId ?? null,
@@ -335,6 +365,8 @@ export class InvoicesRepository extends BaseRepository {
           exchangeRateToBase: input.exchangeRateToBase ?? null,
           baseCurrencyCode: input.baseCurrencyCode ?? null,
           paymentTermId: input.paymentTermId ?? null,
+          ...(input.saleCategory ? { saleCategory: input.saleCategory } : {}),
+          ...(input.namingMode ? { namingMode: input.namingMode } : {}),
           subtotal: input.subtotal,
           discountTotal: input.discountTotal,
           taxTotal: input.taxTotal,
@@ -381,6 +413,8 @@ export class InvoicesRepository extends BaseRepository {
           exchangeRateToBase: input.exchangeRateToBase ?? null,
           baseCurrencyCode: input.baseCurrencyCode ?? null,
           paymentTermId: input.paymentTermId ?? null,
+          ...(input.saleCategory ? { saleCategory: input.saleCategory } : {}),
+          ...(input.namingMode ? { namingMode: input.namingMode } : {}),
           subtotal: input.subtotal,
           discountTotal: input.discountTotal,
           taxTotal: input.taxTotal,

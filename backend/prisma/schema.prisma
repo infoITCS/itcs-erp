@@ -655,6 +655,8 @@ model Organization {
   pickingListLines         PickingListLine[]
   inventoryCountSheets     InventoryCountSheet[]
   inventoryCountLines      InventoryCountLine[]
+  creditCardAccounts       CreditCardAccount[]
+  creditCardTransactions   CreditCardTransaction[]
   quoteLines               QuoteLine[]
   salesOrderLines          SalesOrderLine[]
   invoiceLines             InvoiceLine[]
@@ -776,6 +778,10 @@ model User {
   pickingListsUpdated         PickingList[]                 @relation("PickingListUpdatedBy")
   countSheetsCreated          InventoryCountSheet[]         @relation("CountSheetCreatedBy")
   countSheetsUpdated          InventoryCountSheet[]         @relation("CountSheetUpdatedBy")
+  creditCardsCreated          CreditCardAccount[]           @relation("CreditCardCreatedBy")
+  creditCardsUpdated          CreditCardAccount[]           @relation("CreditCardUpdatedBy")
+  creditCardTxnsCreated       CreditCardTransaction[]       @relation("CreditCardTxnCreatedBy")
+  creditCardTxnsUpdated       CreditCardTransaction[]       @relation("CreditCardTxnUpdatedBy")
   vendorsCreated              Vendor[]                     @relation("VendorCreatedBy")
   vendorsUpdated              Vendor[]                     @relation("VendorUpdatedBy")
   purchaseOrdersOwned         PurchaseOrder[]              @relation("PurchaseOrderOwner")
@@ -958,6 +964,8 @@ model Currency {
   salesReceipts  SalesReceipt[]
   creditMemos    CreditMemo[]
   vendorCreditMemos VendorCreditMemo[]
+  creditCardAccounts CreditCardAccount[]
+  creditCardTransactions CreditCardTransaction[]
   vendors        Vendor[]
   purchaseOrders PurchaseOrder[]
   goodsReceipts  GoodsReceipt[]
@@ -2047,8 +2055,10 @@ model Invoice {
   contactId          String?       @map("contact_id") @db.Uuid
   opportunityId      String?       @map("opportunity_id") @db.Uuid
   ownerUserId        String        @map("owner_user_id") @db.Uuid
-  status             InvoiceStatus @default(DRAFT)
-  issueDate          DateTime      @map("issue_date") @db.Date
+  status             InvoiceStatus       @default(DRAFT)
+  saleCategory       InvoiceSaleCategory @default(DSR) @map("sale_category")
+  namingMode         String              @default("CINV_CATEGORY") @map("naming_mode") @db.VarChar(24)
+  issueDate          DateTime            @map("issue_date") @db.Date
   dueDate            DateTime?     @map("due_date") @db.Date
   customerReference  String?       @map("customer_reference") @db.VarChar(120)
   currencyCode       String        @map("currency_code") @db.Char(3)
@@ -2087,6 +2097,7 @@ model Invoice {
   payments         Payment[]
   creditMemos      CreditMemo[]            @relation("InvoiceCreditMemos")
   creditApps       CreditMemoApplication[]
+  whtExpenses      Expense[]               @relation("InvoiceWhtExpenses")
 
   @@unique([organizationId, invoiceNumber])
   @@index([organizationId, createdAt, id])
@@ -2141,6 +2152,11 @@ model Payment {
   receivedDate   DateTime              @map("received_date") @db.Date
   method         CustomerPaymentMethod
   amount         Decimal               @db.Decimal(19, 4)
+  whtType        WhtType               @default(NONE) @map("wht_type")
+  whtIncomeTaxAmount Decimal           @default(0) @map("wht_income_tax_amount") @db.Decimal(19, 4)
+  whtSalesTaxAmount  Decimal           @default(0) @map("wht_sales_tax_amount") @db.Decimal(19, 4)
+  whtTotalAmount     Decimal           @default(0) @map("wht_total_amount") @db.Decimal(19, 4)
+  whtExpenseId   String?               @map("wht_expense_id") @db.Uuid
   currencyCode   String                @map("currency_code") @db.Char(3)
   reference      String?               @db.VarChar(120)
   notes          String?               @db.VarChar(4000)
@@ -2156,6 +2172,7 @@ model Payment {
   currency     Currency     @relation(fields: [currencyCode], references: [code])
   createdBy    User         @relation("PaymentCreatedBy", fields: [createdById], references: [id])
   updatedBy    User         @relation("PaymentUpdatedBy", fields: [updatedById], references: [id])
+  whtExpense   Expense?     @relation("PaymentWhtExpense", fields: [whtExpenseId], references: [id])
 
   @@unique([organizationId, paymentNumber])
   @@index([organizationId, createdAt, id])
@@ -2799,6 +2816,7 @@ model Expense {
   organizationId          String               @map("organization_id") @db.Uuid
   expenseNumber           String               @map("expense_number") @db.VarChar(32)
   vendorId                String?              @map("vendor_id") @db.Uuid
+  invoiceId               String?              @map("invoice_id") @db.Uuid
   accountingCategoryId    String?              @map("accounting_category_id") @db.Uuid
   ownerUserId             String               @map("owner_user_id") @db.Uuid
   status                  ExpenseStatus        @default(DRAFT)
@@ -2834,6 +2852,8 @@ model Expense {
 
   organization       Organization        @relation(fields: [organizationId], references: [id])
   vendor             Vendor?             @relation(fields: [vendorId], references: [id])
+  invoice            Invoice?            @relation("InvoiceWhtExpenses", fields: [invoiceId], references: [id])
+  whtPayments        Payment[]           @relation("PaymentWhtExpense")
   accountingCategory AccountingCategory? @relation(fields: [accountingCategoryId], references: [id])
   owner              User                @relation("ExpenseOwner", fields: [ownerUserId], references: [id])
   currency           Currency            @relation(fields: [currencyCode], references: [code])
@@ -2931,6 +2951,7 @@ model JournalEntry {
   salesReceipts     SalesReceipt[]
   creditMemos       CreditMemo[]
   vendorCreditMemos VendorCreditMemo[]
+  creditCardTransactions CreditCardTransaction[]
 
   @@unique([organizationId, entryNumber])
   @@index([organizationId, sourceType, sourceId])
@@ -2980,6 +3001,7 @@ model AccountingAccount {
   parent       AccountingAccount?  @relation("AccountingAccountTree", fields: [parentId], references: [id])
   children     AccountingAccount[] @relation("AccountingAccountTree")
   bankAccounts BankAccount[]
+  creditCardAccounts CreditCardAccount[]
   receipts     AccountingReceipt[]
   deposits     BankDeposit[]
 
@@ -3037,6 +3059,13 @@ model BankTransaction {
   status         BankTransactionStatus   @default(PENDING)
   sourceType     String                  @map("source_type") @db.VarChar(64)
   sourceId       String                  @map("source_id") @db.Uuid
+  bankFormat     String?                 @map("bank_format") @db.VarChar(32)
+  linkedEntityType  String?              @map("linked_entity_type") @db.VarChar(32)
+  linkedEntityId    String?              @map("linked_entity_id") @db.Uuid
+  linkedEntityLabel String?              @map("linked_entity_label") @db.VarChar(160)
+  taskId         String?                 @map("task_id") @db.Uuid
+  reconciledAt   DateTime?               @map("reconciled_at") @db.Timestamptz(6)
+  reconciledById String?                 @map("reconciled_by_id") @db.Uuid
   createdById    String                  @map("created_by_id") @db.Uuid
   createdAt      DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -3684,4 +3713,107 @@ model InventoryCountLine {
 
   @@index([organizationId, countSheetId, sortOrder])
   @@map("inventory_count_lines")
+}
+
+enum InvoiceSaleCategory {
+  DSR
+  STM
+  REF
+  EXC
+  WEB
+  TEN
+  VND
+  CHN
+  INB
+  EVT
+  ACC
+  BDM
+
+  @@map("invoice_sale_category")
+}
+
+enum WhtType {
+  NONE
+  INCOME_TAX
+  SALES_TAX
+  BOTH
+
+  @@map("wht_type")
+}
+
+enum CreditCardTxnDirection {
+  CHARGE
+  SETTLEMENT
+  REFUND
+
+  @@map("credit_card_txn_direction")
+}
+
+enum CreditCardTxnStatus {
+  UNLINKED
+  LINKED
+  POSTED
+
+  @@map("credit_card_txn_status")
+}
+
+model CreditCardAccount {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  glAccountId    String    @map("gl_account_id") @db.Uuid
+  name           String    @db.VarChar(160)
+  issuerBank     String    @map("issuer_bank") @db.VarChar(160)
+  cardLast4      String    @map("card_last4") @db.VarChar(8)
+  currencyCode   String    @map("currency_code") @db.Char(3)
+  creditLimit    Decimal   @default(0) @map("credit_limit") @db.Decimal(19, 4)
+  isActive       Boolean   @default(true) @map("is_active")
+  createdById    String    @map("created_by_id") @db.Uuid
+  updatedById    String    @map("updated_by_id") @db.Uuid
+  deletedAt      DateTime? @map("deleted_at") @db.Timestamptz(6)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization            @relation(fields: [organizationId], references: [id])
+  glAccount    AccountingAccount       @relation(fields: [glAccountId], references: [id])
+  currency     Currency                @relation(fields: [currencyCode], references: [code])
+  createdBy    User                    @relation("CreditCardCreatedBy", fields: [createdById], references: [id])
+  updatedBy    User                    @relation("CreditCardUpdatedBy", fields: [updatedById], references: [id])
+  transactions CreditCardTransaction[]
+
+  @@index([organizationId, isActive])
+  @@map("credit_card_accounts")
+}
+
+model CreditCardTransaction {
+  id                String                 @id @default(uuid()) @db.Uuid
+  organizationId    String                 @map("organization_id") @db.Uuid
+  cardAccountId     String                 @map("card_account_id") @db.Uuid
+  journalEntryId    String?                @map("journal_entry_id") @db.Uuid
+  transactionDate   DateTime               @map("transaction_date") @db.Date
+  merchant          String                 @db.VarChar(200)
+  description       String?                @db.VarChar(500)
+  reference         String?                @db.VarChar(120)
+  direction         CreditCardTxnDirection @default(CHARGE)
+  amount            Decimal                @db.Decimal(19, 4)
+  currencyCode      String                 @map("currency_code") @db.Char(3)
+  linkedEntityType  String?                @map("linked_entity_type") @db.VarChar(32)
+  linkedEntityId    String?                @map("linked_entity_id") @db.Uuid
+  linkedEntityLabel String?                @map("linked_entity_label") @db.VarChar(160)
+  status            CreditCardTxnStatus    @default(UNLINKED)
+  postedAt          DateTime?              @map("posted_at") @db.Timestamptz(6)
+  createdById       String                 @map("created_by_id") @db.Uuid
+  updatedById       String                 @map("updated_by_id") @db.Uuid
+  createdAt         DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  organization Organization      @relation(fields: [organizationId], references: [id])
+  cardAccount  CreditCardAccount @relation(fields: [cardAccountId], references: [id])
+  journalEntry JournalEntry?     @relation(fields: [journalEntryId], references: [id])
+  currency     Currency          @relation(fields: [currencyCode], references: [code])
+  createdBy    User              @relation("CreditCardTxnCreatedBy", fields: [createdById], references: [id])
+  updatedBy    User              @relation("CreditCardTxnUpdatedBy", fields: [updatedById], references: [id])
+
+  @@index([organizationId, cardAccountId, transactionDate])
+  @@index([organizationId, status])
+  @@map("credit_card_transactions")
 }

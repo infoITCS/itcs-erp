@@ -1,10 +1,11 @@
 import type { Prisma } from "@prisma/client";
-import type { InvoiceStatusValue } from "./types";
+import type { InvoiceSaleCategoryCode, InvoiceStatusValue } from "./types";
 
 export interface InvoiceListFilter {
   organizationId: string;
   q?: string;
   status?: InvoiceStatusValue;
+  saleCategory?: InvoiceSaleCategoryCode;
   customerId?: string;
   ownerUserId?: string;
   from?: string;
@@ -19,6 +20,7 @@ export function buildInvoiceListWhere(filter: InvoiceListFilter): Prisma.Invoice
     organizationId: filter.organizationId,
     ...(filter.includeDeleted ? {} : { deletedAt: null }),
     ...(filter.status ? { status: filter.status } : {}),
+    ...(filter.saleCategory ? { saleCategory: filter.saleCategory } : {}),
     ...(filter.customerId ? { customerId: filter.customerId } : {}),
     ...(filter.ownerUserId ? { ownerUserId: filter.ownerUserId } : {}),
     ...(filter.from || filter.to
